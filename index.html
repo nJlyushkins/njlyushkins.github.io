@@ -214,9 +214,9 @@
 
                     <!-- Кнопки действий -->
                     <div class="flex flex-wrap items-center gap-2 pt-1 lg:pt-4">
-                        <button onclick="generateSchedule()" class="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center gap-2 transition">
+                        <button onclick="generateSchedule()" class="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center gap-2 transition" title="Сохраняет прошедшие дни и формирует график начиная с сегодняшнего числа">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                            Сгенерировать график
+                            <span id="generate-btn-label">Сгенерировать график</span>
                         </button>
                         <button onclick="exportScheduleCSV()" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-medium text-sm px-3.5 py-2.5 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -1204,11 +1204,65 @@
         // =====================================================================
         // 3. АЛГОРИТМ АВТОМАТИЧЕСКОЙ ГЕНЕРАЦИИ ГРАФИКА
         // =====================================================================
+        function getGenerationStartDay() {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth();
+            const todayDate = now.getDate();
+            const daysInSelectedMonth = getDaysInMonth(appState.year, appState.month);
+
+            // Если выбран текущий месяц и год — начинаем генерацию с сегодняшнего числа
+            if (appState.year === currentYear && appState.month === currentMonth) {
+                return Math.min(todayDate, daysInSelectedMonth);
+            }
+            // Если выбран прошлый месяц — все дни уже прошли
+            if (appState.year < currentYear || (appState.year === currentYear && appState.month < currentMonth)) {
+                return daysInSelectedMonth + 1;
+            }
+            // Если выбран будущий месяц — генерируем с 1-го числа
+            return 1;
+        }
+
+        function updateGenerateButtonLabel() {
+            const btnLabel = document.getElementById('generate-btn-label');
+            if (!btnLabel) return;
+            const startDay = getGenerationStartDay();
+            const daysInMonth = getDaysInMonth(appState.year, appState.month);
+            if (startDay > daysInMonth) {
+                btnLabel.textContent = 'Месяц завершён';
+            } else if (startDay > 1) {
+                btnLabel.textContent = `Сгенерировать с ${startDay}-го числа`;
+            } else {
+                btnLabel.textContent = 'Сгенерировать график';
+            }
+        }
+
         function generateSchedule() {
             const daysCount = getDaysInMonth(appState.year, appState.month);
+            const startDay = getGenerationStartDay();
+
+            if (startDay > daysCount) {
+                showToast(
+                    `Выбран прошедший месяц (${MONTH_NAMES[appState.month]} ${appState.year} г.). Прошлые даты защищены от перезаписи.`,
+                    'warning'
+                );
+                return;
+            }
+
             const key = getPeriodKey();
-            const newSchedule = {};
-            appState.schedules[key] = newSchedule;
+            const existingSchedule = getCurrentScheduleMap();
+            const preservedSchedule = {};
+
+            // Сохраняем все назначения за прошедшие дни (строго до startDay),
+            // чтобы прошлый график не стирался и учитывался при расчёте нагрузки и отдыха
+            for (const [cellKey, personId] of Object.entries(existingSchedule)) {
+                const dayNum = parseInt(cellKey.split('_')[0], 10);
+                if (!isNaN(dayNum) && dayNum < startDay && personId) {
+                    preservedSchedule[cellKey] = personId;
+                }
+            }
+
+            appState.schedules[key] = preservedSchedule;
 
             const activeDuties = appState.duties.filter(d => d.active);
             if (activeDuties.length === 0) {
@@ -1228,7 +1282,7 @@
             let unfilledSlots = 0;
             let totalSlots = 0;
 
-            for (let day = 1; day <= daysCount; day++) {
+            for (let day = startDay; day <= daysCount; day++) {
                 const weekendFlag = isWeekend(appState.year, appState.month, day);
                 // Множество ID бойцов, уже назначенных на ЛЮБОЙ наряд в этот календарный день
                 const assignedTodaySet = new Set();
@@ -1239,12 +1293,14 @@
                     for (let slot = 0; slot < duty.count; slot++) {
                         totalSlots++;
                         const cellKey = `${day}_${duty.id}_${slot}`;
+                        // calculateMonthlyStats() автоматически учитывает и сохранённые прошлые дни (1..startDay-1),
+                        // и уже распределённые новые дни, обеспечивая баланс нагрузки и соблюдение интервала отдыха
                         const statsMap = calculateMonthlyStats();
 
                         // Собираем только тех кандидатов, кто:
                         // 1) ещё НЕ стоит ни в одном наряде в этот день (!assignedTodaySet.has(person.id))
                         // 2) проходит все жёсткие ограничения (статус, допуск, день недели, дата исключения)
-                        // 3) соблюдает минимальный интервал отдыха (!check.restViolation)
+                        // 3) соблюдает минимальный интервал отдыха (!check.restViolation, включая крайние дни до startDay)
                         const validCandidates = [];
                         for (const person of appState.personnel) {
                             if (assignedTodaySet.has(person.id)) continue;
@@ -1256,14 +1312,14 @@
 
                         // Если людей не хватает — оставляем слот вакантным (никого не дублируем!)
                         if (validCandidates.length === 0) {
-                            newSchedule[cellKey] = null;
+                            preservedSchedule[cellKey] = null;
                             unfilledSlots++;
                             continue;
                         }
 
                         // Сортируем подходящих кандидатов для равномерной нагрузки:
-                        // 1. Меньше всего нарядов за месяц
-                        // 2. В выходные — меньше всего выходных нарядов
+                        // 1. Меньше всего нарядов с начала месяца (с учётом прошедших дней!)
+                        // 2. В выходные — меньше всего выходных нарядов за весь месяц
                         // 3. Давность последнего наряда (кто дольше отдыхал, тот выше)
                         // 4. Небольшой случайный фактор при полном равенстве
                         validCandidates.sort((a, b) => {
@@ -1285,7 +1341,7 @@
                         });
 
                         const chosen = validCandidates[0];
-                        newSchedule[cellKey] = chosen.id;
+                        preservedSchedule[cellKey] = chosen.id;
                         assignedTodaySet.add(chosen.id);
                     }
                 }
@@ -1296,13 +1352,17 @@
             renderStatsTable();
 
             const filledSlots = totalSlots - unfilledSlots;
+            const periodNote = startDay > 1
+                ? `с ${startDay}-го по ${daysCount}-е число (прошедшие дни сохранены и учтены)`
+                : `на ${MONTH_NAMES[appState.month]}`;
+
             if (unfilledSlots > 0) {
                 showToast(
-                    `Заполнено ${filledSlots} из ${totalSlots} мест. Оставлено вакантных мест: ${unfilledSlots} (нехватка людей с учётом отдыха и допусков).`,
+                    `График ${periodNote}: заполнено ${filledSlots} из ${totalSlots} мест, вакантных: ${unfilledSlots}.`,
                     'warning'
                 );
             } else {
-                showToast(`График на ${MONTH_NAMES[appState.month]} полностью сформирован (${filledSlots} из ${totalSlots} мест)!`, 'success');
+                showToast(`График ${periodNote} сформирован (${filledSlots} из ${totalSlots} мест)!`, 'success');
             }
         }
 
@@ -1348,11 +1408,17 @@
             for (let day = 1; day <= daysCount; day++) {
                 const wd = getWeekday(appState.year, appState.month, day);
                 const wknd = wd === 0 || wd === 6;
-                const thBg = wknd ? 'bg-amber-900/90 text-amber-100' : 'bg-slate-800 text-slate-100';
+                const now = new Date();
+                const isToday = (appState.year === now.getFullYear() && appState.month === now.getMonth() && day === now.getDate());
+                const thBg = isToday
+                    ? 'bg-blue-700 text-white ring-2 ring-inset ring-blue-300'
+                    : wknd
+                        ? 'bg-amber-900/90 text-amber-100'
+                        : 'bg-slate-800 text-slate-100';
                 theadHtml += `
                     <th class="sticky-header ${thBg} px-1.5 py-1.5 min-w-[84px] sm:min-w-[96px] text-center border-b border-r border-slate-700">
-                        <div class="font-bold text-xs sm:text-sm leading-none">${day}</div>
-                        <div class="text-[10px] opacity-80 mt-0.5 uppercase">${WEEKDAY_SHORT[wd]}</div>
+                        <div class="font-bold text-xs sm:text-sm leading-none">${day}${isToday ? ' •' : ''}</div>
+                        <div class="text-[10px] opacity-80 mt-0.5 uppercase">${isToday ? 'Сегодня' : WEEKDAY_SHORT[wd]}</div>
                     </th>`;
             }
             theadHtml += `</tr></thead><tbody class="divide-y divide-slate-200">`;
@@ -2492,6 +2558,7 @@
             appState.month = parseInt(document.getElementById('schedule-month').value, 10);
             appState.year = parseInt(document.getElementById('schedule-year').value, 10);
             saveState();
+            updateGenerateButtonLabel();
             renderScheduleTable();
             renderStatsTable();
         }
@@ -2506,6 +2573,7 @@
             document.getElementById('schedule-month').value = appState.month;
             document.getElementById('schedule-year').value = appState.year;
             document.getElementById('rest-days-select').value = appState.minRestDays;
+            updateGenerateButtonLabel();
             updatePersonnelBadge();
             refreshPlatoonSelectors();
         }
