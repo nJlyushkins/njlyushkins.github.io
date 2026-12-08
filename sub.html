@@ -1,0 +1,2986 @@
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <title>АСУ Наряды — Планировщик нарядов подразделения</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    },
+                    colors: {
+                        tactical: {
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            accent: '#2563eb',
+                            olive: '#3f6212'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Базовые настройки и поддержка безопасных зон iOS/Android */
+        :root {
+            --sat: env(safe-area-inset-top, 0px);
+            --sab: env(safe-area-inset-bottom, 0px);
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+            padding-bottom: calc(74px + var(--sab));
+        }
+        @media (min-width: 768px) {
+            body {
+                padding-bottom: 24px;
+            }
+        }
+        .safe-top {
+            padding-top: max(12px, var(--sat));
+        }
+        .safe-bottom {
+            padding-bottom: max(8px, var(--sab));
+        }
+        /* Стилизация скроллбаров для таблиц */
+        .custom-scrollbar::-webkit-scrollbar {
+            height: 8px;
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        /* Липкий первый столбец в графике нарядов */
+        .sticky-col {
+            position: sticky;
+            left: 0;
+            z-index: 20;
+            box-shadow: 2px 0 5px -2px rgba(0, 0, 0, 0.12);
+        }
+        .sticky-header {
+            position: sticky;
+            top: 0;
+            z-index: 15;
+        }
+        .sticky-corner {
+            position: sticky;
+            left: 0;
+            top: 0;
+            z-index: 30;
+            box-shadow: 2px 0 5px -2px rgba(0, 0, 0, 0.15);
+        }
+        /* Стили для печати */
+        @media print {
+            body {
+                background: white !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-full {
+                overflow: visible !important;
+                max-height: none !important;
+            }
+            table {
+                font-size: 9px !important;
+            }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-blue-600 selection:text-white">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ (ШАПКА) -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40 safe-top no-print">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center shrink-0 shadow-inner">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">АСУ «НАРЯДЫ»</h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Планирование суточных и полусуточных нарядов роты</p>
+                </div>
+            </div>
+
+            <!-- Десктопная навигация -->
+            <nav class="hidden md:flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700/70">
+                <button onclick="switchTab('schedule')" data-tab="schedule" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    График нарядов
+                </button>
+                <button onclick="switchTab('personnel')" data-tab="personnel" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Личный состав <span id="nav-personnel-count" class="text-xs bg-slate-700 px-1.5 py-0.5 rounded-full">60</span>
+                </button>
+                <button onclick="switchTab('duties')" data-tab="duties" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    Виды нарядов
+                </button>
+                <button onclick="switchTab('stats')" data-tab="stats" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    Статистика
+                </button>
+            </nav>
+
+            <!-- Кнопки синхронизации / резервной копии -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <button onclick="exportBackupJSON()" title="Сохранить резервную копию базы (JSON)" class="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 flex items-center gap-1.5 transition">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    <span class="hidden sm:inline">База JSON</span>
+                </button>
+                <label title="Загрузить базу из JSON файла" class="cursor-pointer px-2.5 py-2 bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 rounded-lg text-xs font-medium border border-slate-700 flex items-center gap-1.5 transition">
+                    <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    <span class="hidden sm:inline">Импорт</span>
+                    <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJSON(event)">
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ -->
+    <main class="max-w-[1600px] mx-auto px-2.5 sm:px-6 pt-3 sm:pt-5">
+
+        <!-- ===================================================================== -->
+        <!-- ВКЛАДКА 1: ГРАФИК НАРЯДОВ -->
+        <!-- ===================================================================== -->
+        <section id="tab-schedule" class="tab-content space-y-3 sm:space-y-4">
+            <!-- Панель управления графиком -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 no-print">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <!-- Выбор периода и интервала отдыха -->
+                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
+                        <div class="col-span-1">
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Месяц</label>
+                            <select id="schedule-month" onchange="onPeriodChange()" class="w-full sm:w-36 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg px-3 py-2 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="0">Январь</option>
+                                <option value="1">Февраль</option>
+                                <option value="2">Март</option>
+                                <option value="3">Апрель</option>
+                                <option value="4">Май</option>
+                                <option value="5">Июнь</option>
+                                <option value="6">Июль</option>
+                                <option value="7">Август</option>
+                                <option value="8">Сентябрь</option>
+                                <option value="9">Октябрь</option>
+                                <option value="10">Ноябрь</option>
+                                <option value="11">Декабрь</option>
+                            </select>
+                        </div>
+                        <div class="col-span-1">
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Год</label>
+                            <select id="schedule-year" onchange="onPeriodChange()" class="w-full sm:w-28 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg px-3 py-2 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="2025">2025</option>
+                                <option value="2026">2026</option>
+                                <option value="2027">2027</option>
+                            </select>
+                        </div>
+                        <div class="col-span-2 sm:col-span-1">
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1" title="Через сколько дней боец может снова заступать (2 = минимум 1 сутки отдыха, 3 = минимум 2 суток отдыха)">
+                                Мин. интервал (дней)
+                            </label>
+                            <select id="rest-days-select" onchange="saveRestDays()" class="w-full sm:w-48 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg px-3 py-2 font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="1">1 день (подряд, без отдыха)</option>
+                                <option value="2" selected>2 дня (1 сутки отдыха)</option>
+                                <option value="3">3 дня (2 суток отдыха)</option>
+                                <option value="4">4 дня (3 суток отдыха)</option>
+                                <option value="5">5 дней (4 суток отдыха)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Кнопки действий -->
+                    <div class="flex flex-wrap items-center gap-2 pt-1 lg:pt-4">
+                        <button onclick="generateSchedule()" class="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center gap-2 transition" title="Сохраняет прошедшие дни и формирует график начиная с сегодняшнего числа">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                            <span id="generate-btn-label">Сгенерировать график</span>
+                        </button>
+                        <button onclick="exportScheduleCSV()" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-medium text-sm px-3.5 py-2.5 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            <span>CSV / Excel</span>
+                        </button>
+                        <button onclick="window.print()" class="hidden sm:flex bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm px-3 py-2.5 rounded-lg border border-slate-300 items-center gap-1.5 transition" title="Печать графика">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                        </button>
+                        <button onclick="confirmClearSchedule()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium text-sm px-3 py-2.5 rounded-lg border border-rose-200 flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            <span class="hidden sm:inline">Очистить</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Сводка и легенда -->
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <div id="schedule-summary-badges" class="flex flex-wrap items-center gap-2">
+                        <!-- Заполняется динамически -->
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-100 border border-amber-300 inline-block"></span> Выходной (Сб/Вс)</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-100 border border-rose-400 inline-block"></span> Не назначен</span>
+                        <span class="text-slate-400 hidden sm:inline">• Нажмите на любую ячейку для ручной замены</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Контейнер таблицы графика -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print-full">
+                <div class="overflow-x-auto max-h-[68vh] sm:max-h-[72vh] custom-scrollbar print-full" id="schedule-table-wrapper">
+                    <!-- Таблица рендерится через JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ВКЛАДКА 2: ЛИЧНЫЙ СОСТАВ -->
+        <!-- ===================================================================== -->
+        <section id="tab-personnel" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Личный состав подразделения</h2>
+                        <p class="text-xs text-slate-500">Настройка допусков, разрешённых дней недели, статусов и дат исключений</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="openPlatoonsModal()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                            Взвода (<span id="platoons-count-badge">3</span>)
+                        </button>
+                        <button onclick="openPersonModal(null)" class="bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 shadow-sm transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                            Добавить бойца
+                        </button>
+                        <button onclick="openBulkModal()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-medium px-3.5 py-2.5 rounded-lg flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            Списком (текст)
+                        </button>
+                        <button onclick="resetDemoPersonnel()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium px-3 py-2.5 rounded-lg border border-slate-300 transition">
+                            Сбросить на 60 демо
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Фильтры и поиск -->
+                <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div class="relative">
+                        <input type="text" id="personnel-search" oninput="renderPersonnelList()" placeholder="Поиск по фамилии..." class="w-full bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <select id="personnel-platoon-filter" onchange="renderPersonnelList()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium">
+                        <option value="all">Все подразделения / взвода</option>
+                    </select>
+                    <select id="personnel-status-filter" onchange="renderPersonnelList()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium">
+                        <option value="all">Все статусы</option>
+                        <option value="active">В строю</option>
+                        <option value="medical">Санчасть / Госпиталь</option>
+                        <option value="business">Командировка</option>
+                        <option value="leave">Отпуск</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Сетка карточек личного состава -->
+            <div id="personnel-list-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                <!-- Заполняется через JS -->
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ВКЛАДКА 3: ВИДЫ НАРЯДОВ -->
+        <!-- ===================================================================== -->
+        <section id="tab-duties" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">Конструктор видов нарядов</h2>
+                    <p class="text-xs text-slate-500">Ежедневные и периодические наряды (суточные 24ч и полусуточные 12ч день/ночь)</p>
+                </div>
+                <button onclick="openDutyModal(null)" class="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg flex items-center justify-center gap-1.5 shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    Добавить наряд
+                </button>
+            </div>
+
+            <div id="duties-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <!-- Заполняется через JS -->
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- ВКЛАДКА 4: СТАТИСТИКА И НАГРУЗКА -->
+        <!-- ===================================================================== -->
+        <section id="tab-stats" class="tab-content hidden space-y-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900">Статистика нагрузки за <span id="stats-period-title" class="text-blue-600"></span></h2>
+                        <p class="text-xs text-slate-500">Контроль равномерности распределения нарядов (будни, выходные Сб/Вс, типы нарядов)</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input type="text" id="stats-search" oninput="renderStatsTable()" placeholder="Поиск бойца..." class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm w-40 sm:w-48">
+                        <select id="stats-platoon-filter" onchange="renderStatsTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium">
+                            <option value="all">Все взвода</option>
+                        </select>
+                        <select id="stats-sort" onchange="renderStatsTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium">
+                            <option value="total_desc">По убыванию всего</option>
+                            <option value="total_asc">По возрастанию всего</option>
+                            <option value="weekend_desc">По выходным (Сб/Вс)</option>
+                            <option value="name_asc">По алфавиту (А–Я)</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- Сводные карточки заполненности графика -->
+                <div id="stats-summary-cards" class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <!-- Заполняется динамически -->
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+                            <tr>
+                                <th class="py-3 px-3">№</th>
+                                <th class="py-3 px-3">Боец</th>
+                                <th class="py-3 px-2 text-center">Подразделение</th>
+                                <th class="py-3 px-3 text-center bg-slate-700">Всего</th>
+                                <th class="py-3 px-2 text-center">Будни</th>
+                                <th class="py-3 px-2 text-center text-amber-300">Вых (Сб/Вс)</th>
+                                <th class="py-3 px-3">Разбивка по нарядам</th>
+                                <th class="py-3 px-3 text-right">Крайний наряд</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-table-body" class="divide-y divide-slate-200">
+                            <!-- Заполняется через JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- НИЖНЯЯ НАВИГАЦИЯ ДЛЯ МОБИЛЬНЫХ УСТРОЙСТВ (iOS / Android) -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 text-slate-400 z-40 safe-bottom no-print">
+        <div class="grid grid-cols-4 h-14">
+            <button onclick="switchTab('schedule')" data-tab="schedule" class="mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span>График</span>
+            </button>
+            <button onclick="switchTab('personnel')" data-tab="personnel" class="mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <span>Состав</span>
+            </button>
+            <button onclick="switchTab('duties')" data-tab="duties" class="mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                <span>Наряды</span>
+            </button>
+            <button onclick="switchTab('stats')" data-tab="stats" class="mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                <span>Итоги</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО 1: ВЫБОР / ЗАМЕНА БОЙЦА В ЯЧЕЙКЕ -->
+    <!-- ===================================================================== -->
+    <div id="assign-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[88vh]">
+            <div class="p-4 border-b border-slate-200 flex items-start justify-between gap-2">
+                <div>
+                    <span id="assign-modal-date" class="text-xs font-bold uppercase tracking-wider text-blue-600"></span>
+                    <h3 id="assign-modal-title" class="text-base font-bold text-slate-900 mt-0.5">Назначение на наряд</h3>
+                    <p id="assign-modal-current" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <button onclick="closeAssignModal()" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-3 bg-slate-50 border-b border-slate-200 space-y-2">
+                <div class="flex gap-2">
+                    <input type="text" id="assign-search" oninput="renderAssignCandidates()" placeholder="Быстрый поиск по фамилии..." class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                    <button type="button" id="toggle-lock-cell-btn" onclick="toggleCurrentCellLock()" class="hidden px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg text-xs font-semibold transition">
+                        Закрепить
+                    </button>
+                    <button onclick="clearCellAssignment()" class="px-3 py-2 bg-rose-100 hover:bg-rose-200 text-rose-800 rounded-lg text-xs font-semibold transition">
+                        Снять
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Свободен и отдохнул</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Мало отдыха / лимит взвода</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Занят / ограничение</span>
+                    </div>
+                    <span class="text-blue-700 font-medium">🔒 Ручной выбор закрепляется при автогенерации</span>
+                </div>
+            </div>
+
+            <div id="assign-candidates-list" class="overflow-y-auto p-3 space-y-1.5 custom-scrollbar flex-1">
+                <!-- Список кандидатов -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО 2: КАРТОЧКА БОЙЦА (ДОБАВЛЕНИЕ / РЕДАКТИРОВАНИЕ) -->
+    <!-- ===================================================================== -->
+    <div id="person-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="person-modal-title" class="text-base font-bold text-slate-900">Карточка военнослужащего</h3>
+                <button onclick="closePersonModal()" class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form id="person-form" onsubmit="savePersonForm(event)" class="overflow-y-auto p-4 space-y-4 custom-scrollbar flex-1">
+                <input type="hidden" id="person-id">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Фамилия и инициалы *</label>
+                        <input type="text" id="person-name" required placeholder="Например: Иванов И.И." class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Взвод / подразделение</label>
+                        <select id="person-platoon" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <!-- Динамически заполняется из списка взводов -->
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Текущий статус</label>
+                    <select id="person-status" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium">
+                        <option value="active">В строю (участвует в нарядах)</option>
+                        <option value="medical">Санчасть / Госпиталь (не ставится)</option>
+                        <option value="business">Командировка (не ставится)</option>
+                        <option value="leave">Отпуск (не ставится)</option>
+                    </select>
+                </div>
+
+                <!-- Допуски к видам нарядов -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Допуски к нарядам</label>
+                    <div id="person-duties-checkboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <!-- Чекбоксы генерируются динамически -->
+                    </div>
+                </div>
+
+                <!-- Разрешённые дни недели -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Разрешённые дни недели</label>
+                        <div class="space-x-2 text-[11px]">
+                            <button type="button" onclick="setPersonDaysPreset('all')" class="text-blue-600 hover:underline">Все</button>
+                            <button type="button" onclick="setPersonDaysPreset('weekdays')" class="text-blue-600 hover:underline">Только будни</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1.5" id="person-weekdays-grid">
+                        <!-- Пн-Вс кнопки -->
+                    </div>
+                </div>
+
+                <!-- Исключения по датам выбранного месяца -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Числа месяца, когда боец НЕ МОЖЕТ заступать</label>
+                    <input type="text" id="person-excluded-dates" placeholder="Например: 5, 10-14, 25" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <p class="text-[11px] text-slate-400 mt-1">Укажите отдельные числа или диапазоны через дефис (действует для любого месяца)</p>
+                </div>
+
+                <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+                    <button type="button" id="delete-person-btn" onclick="deleteCurrentPerson()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-xs font-semibold transition">
+                        Удалить бойца
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" onclick="closePersonModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium">Отмена</button>
+                        <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm">Сохранить</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО 3: МАССОВОЕ ДОБАВЛЕНИЕ СПИСКОМ -->
+    <!-- ===================================================================== -->
+    <div id="bulk-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Массовое добавление бойцов</h3>
+                <button onclick="closeBulkModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">✕</button>
+            </div>
+            <p class="text-xs text-slate-500">Вставьте список фамилий (каждый боец с новой строки). Новым бойцам автоматически назначатся базовые допуски (дневальные, столовая, КПП).</p>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Назначить в подразделение / взвод:</label>
+                <select id="bulk-platoon" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <!-- Динамически заполняется из списка взводов -->
+                </select>
+            </div>
+            <textarea id="bulk-textarea" rows="7" placeholder="рядовой Смирнов А.В.&#10;рядовой Кузнецов Д.С.&#10;ефрейтор Попов М.И." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-3 text-sm"></textarea>
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                    <input type="checkbox" id="bulk-replace-all" class="rounded text-blue-600">
+                    Заменить текущий список
+                </label>
+                <div class="flex gap-2">
+                    <button onclick="closeBulkModal()" class="px-3.5 py-2 bg-slate-100 rounded-lg text-sm font-medium">Отмена</button>
+                    <button onclick="processBulkAdd()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold">Добавить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО 4: ДОБАВЛЕНИЕ / РЕДАКТИРОВАНИЕ ВИДА НАРЯДА -->
+    <!-- ===================================================================== -->
+    <div id="duty-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <h3 id="duty-modal-title" class="text-base font-bold text-slate-900">Настройка наряда</h3>
+                <button type="button" onclick="closeDutyModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">✕</button>
+            </div>
+            <form id="duty-form" onsubmit="saveDutyForm(event)" class="overflow-y-auto p-4 space-y-3.5 custom-scrollbar flex-1">
+                <input type="hidden" id="duty-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Название наряда / поста *</label>
+                    <input type="text" id="duty-name" required placeholder="Например: Наряд по роте — Дежурный" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Периодичность</label>
+                        <select id="duty-frequency" onchange="toggleDutyFrequencyFields()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                            <option value="daily">Ежедневно</option>
+                            <option value="periodic">Через N дней</option>
+                            <option value="weekdays">По дням недели</option>
+                        </select>
+                    </div>
+                    <div id="duty-interval-box" class="hidden">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Интервал (раз в N дн.)</label>
+                        <input type="number" id="duty-interval" min="2" max="15" value="3" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Количество человек в смену *</label>
+                        <input type="number" id="duty-count" min="1" max="30" value="1" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Длительность смены</label>
+                        <select id="duty-shift" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="24h">Суточный (24 часа)</option>
+                            <option value="12h_day">Полусуточный 12ч (День)</option>
+                            <option value="12h_night">Полусуточный 12ч (Ночь)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="duty-start-day-box" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Число первого заступления в месяце (1–31)</label>
+                    <input type="number" id="duty-start-day" min="1" max="31" value="1" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                    <p class="text-[11px] text-slate-400 mt-1">Например: если старт 2-го числа и интервал 3 дня, наряд будет 2, 5, 8, 11...</p>
+                </div>
+
+                <div id="duty-weekdays-box" class="hidden">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Дни недели проведения наряда *</label>
+                        <div class="space-x-2 text-[11px]">
+                            <button type="button" onclick="setDutyWeekdaysPreset('weekdays')" class="text-blue-600 hover:underline">Будни</button>
+                            <button type="button" onclick="setDutyWeekdaysPreset('weekends')" class="text-blue-600 hover:underline">Выходные</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1.5" id="duty-weekdays-grid">
+                        <!-- Кнопки Пн–Вс рендерятся динамически -->
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Например: выберите только «Пт» или «Ср» и «Сб»</p>
+                </div>
+
+                <!-- Блок быстрого добавления сопутствующих постов/должностей внутри этого наряда -->
+                <div class="pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-semibold text-slate-700">Дополнительные должности в этом наряде (опционально)</label>
+                        <button type="button" onclick="addDutySubPositionRow()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1">
+                            + Добавить должность
+                        </button>
+                    </div>
+                    <div id="duty-subpositions-list" class="space-y-2">
+                        <!-- Динамические строки для быстрого добавления сопутствующих должностей -->
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-3 border-t border-slate-200">
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="duty-active" checked class="rounded text-blue-600 w-4 h-4">
+                        Наряд активен
+                    </label>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeDutyModal()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition">Отмена</button>
+                        <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-lg text-sm font-semibold shadow-sm transition">Сохранить</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- МОДАЛЬНОЕ ОКНО 5: УПРАВЛЕНИЕ ВЗВОДАМИ / ПОДРАЗДЕЛЕНИЯМИ -->
+    <!-- ===================================================================== -->
+    <div id="platoons-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="text-base font-bold text-slate-900">Управление взводами и их графиком</h3>
+                    <p class="text-xs text-slate-500">Настройка подразделений, циклов (например 2-3-1) и разрешённых дней недели</p>
+                </div>
+                <button type="button" onclick="closePlatoonsModal()" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">✕</button>
+            </div>
+
+            <div class="p-4 border-b border-slate-100 bg-slate-50 shrink-0">
+                <form onsubmit="addPlatoonSubmit(event)" class="flex gap-2">
+                    <input type="text" id="new-platoon-name" required placeholder="Например: 4 взвод или Управление роты" class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500">
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shrink-0 transition">
+                        Добавить
+                    </button>
+                </form>
+            </div>
+
+            <div id="platoons-modal-list" class="overflow-y-auto p-4 space-y-3 custom-scrollbar flex-1">
+                <!-- Список взводов рендерится динамически -->
+            </div>
+
+            <div class="p-3 border-t border-slate-200 flex justify-end shrink-0">
+                <button type="button" onclick="closePlatoonsModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-sm font-medium transition">Готово</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- УВЕДОМЛЕНИЕ (TOAST) И КАСТОМНОЕ ПОДТВЕРЖДЕНИЕ (ВМЕСТО ALERT/CONFIRM) -->
+    <div id="toast-container" class="fixed top-16 right-4 z-50 space-y-2 pointer-events-none max-w-xs sm:max-w-sm"></div>
+
+    <div id="confirm-dialog" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4">
+            <h4 id="confirm-dialog-title" class="text-base font-bold text-slate-900">Подтверждение</h4>
+            <p id="confirm-dialog-text" class="text-sm text-slate-600"></p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeConfirmDialog()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium">Отмена</button>
+                <button id="confirm-dialog-yes" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-semibold">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ЛОГИКА ПРИЛОЖЕНИЯ (JAVASCRIPT) -->
+    <!-- ===================================================================== -->
+    <script>
+        // Константы и справочники
+        const STORAGE_KEY = 'asu_naryady_db_v1';
+        const MONTH_NAMES = [
+            'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+            'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+        ];
+        // Индексы дней недели JS: 0 = Вс, 1 = Пн, ..., 6 = Сб
+        const WEEKDAY_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+        const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Пн..Вс для отображения
+
+        // Глобальное состояние приложения
+        let appState = {
+            year: new Date().getFullYear(),
+            month: new Date().getMonth(),
+            minRestDays: 2, // 2 означает: заступил 1-го -> следующий раз не ранее 3-го (1 сутки отдыха)
+            platoons: [], // [{ id: 'pl_1', name: '1 взвод', scheduleMode: 'normal', cyclePattern: '2-3-1', cycleStartDay: 1, allowedWeekdays: [...] }, ...]
+            duties: [],
+            personnel: [],
+            schedules: {}, // Ключ: "YYYY-MM", значение: { "day_dutyId_slotIdx": personId }
+            lockedCells: {} // Ключ: "YYYY-MM", значение: { "day_dutyId_slotIdx": true }
+        };
+
+        // Контекст текущего открытого модального окна замены
+        let currentAssignContext = null;
+
+        // =====================================================================
+        // 1. ИНИЦИАЛИЗАЦИЯ И ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ (60 ЧЕЛОВЕК И ВЗВОДА)
+        // =====================================================================
+        function createDefaultPlatoons() {
+            return [
+                { id: 'pl_1', name: '1 взвод', scheduleMode: 'normal', cyclePattern: '2-3-1', cycleStartDay: 1, allowedWeekdays: [0, 1, 2, 3, 4, 5, 6] },
+                { id: 'pl_2', name: '2 взвод', scheduleMode: 'normal', cyclePattern: '2-3-1', cycleStartDay: 1, allowedWeekdays: [0, 1, 2, 3, 4, 5, 6] },
+                { id: 'pl_3', name: '3 взвод', scheduleMode: 'normal', cyclePattern: '2-3-1', cycleStartDay: 1, allowedWeekdays: [0, 1, 2, 3, 4, 5, 6] }
+            ];
+        }
+
+        function getPlatoonObj(platoonId) {
+            if (!platoonId || platoonId === 'unassigned') return null;
+            const normalizedId = typeof platoonId === 'number' ? `pl_${platoonId}` : String(platoonId);
+            return appState.platoons.find(pl => pl.id === normalizedId || pl.name === normalizedId) || null;
+        }
+
+        function getPlatoonName(platoonId) {
+            const found = getPlatoonObj(platoonId);
+            return found ? found.name : 'Без взвода';
+        }
+
+        // Парсинг циклического шаблона взвода, например "2-3-1" -> [2, 3, 1]
+        function parsePlatoonCycle(patternStr) {
+            if (!patternStr || typeof patternStr !== 'string') return [];
+            const nums = patternStr
+                .split(/[-,;.\s/]+/)
+                .map(s => parseInt(s.trim(), 10))
+                .filter(n => !isNaN(n) && n >= 0);
+            return nums;
+        }
+
+        // Возвращает максимальное число человек от данного взвода на конкретный день (Infinity, если без ограничений)
+        function getPlatoonDailyQuota(platoon, day) {
+            if (!platoon) return Infinity;
+            const mode = platoon.scheduleMode || 'normal';
+            if (mode === 'normal') return Infinity;
+
+            if (mode === 'weekdays') {
+                const wd = getWeekday(appState.year, appState.month, day);
+                const allowed = Array.isArray(platoon.allowedWeekdays) ? platoon.allowedWeekdays : [0, 1, 2, 3, 4, 5, 6];
+                return allowed.includes(wd) ? Infinity : 0;
+            }
+
+            if (mode === 'cycle') {
+                const seq = parsePlatoonCycle(platoon.cyclePattern);
+                if (seq.length === 0) return Infinity;
+                const start = Math.max(1, parseInt(platoon.cycleStartDay, 10) || 1);
+                if (day < start) return 0;
+                const idx = (day - start) % seq.length;
+                return seq[idx];
+            }
+
+            return Infinity;
+        }
+
+        function formatPlatoonRuleSummary(platoon) {
+            if (!platoon) return '';
+            const mode = platoon.scheduleMode || 'normal';
+            if (mode === 'normal') return 'Обычный режим (все дни)';
+            if (mode === 'weekdays') {
+                const days = Array.isArray(platoon.allowedWeekdays) ? platoon.allowedWeekdays : [];
+                if (days.length === 0) return 'Не заступает (дни не выбраны)';
+                const ordered = WEEKDAY_ORDER.filter(d => days.includes(d)).map(d => WEEKDAY_SHORT[d]);
+                return `Только по дням: ${ordered.join(', ')}`;
+            }
+            if (mode === 'cycle') {
+                return `Цикл «${platoon.cyclePattern || '2-3-1'}» чел./день (с ${platoon.cycleStartDay || 1}-го)`;
+            }
+            return '';
+        }
+
+        function getPlatoonName(platoonId) {
+            if (!platoonId || platoonId === 'unassigned') return 'Без взвода';
+            // Поддержка обратной совместимости со старыми числовыми ID (1, 2, 3)
+            const normalizedId = typeof platoonId === 'number' ? `pl_${platoonId}` : String(platoonId);
+            const found = appState.platoons.find(pl => pl.id === normalizedId || pl.name === normalizedId);
+            return found ? found.name : 'Без взвода';
+        }
+
+        function createDefaultDuties() {
+            return [
+                {
+                    id: 'duty_company_officer',
+                    name: 'Наряд по роте — Дежурный',
+                    count: 1,
+                    shift: '24h',
+                    frequency: 'daily',
+                    interval: 1,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_company_orderly',
+                    name: 'Наряд по роте — Дневальный',
+                    count: 3,
+                    shift: '24h',
+                    frequency: 'daily',
+                    interval: 1,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_park_officer',
+                    name: 'Наряд по парку — Дежурный',
+                    count: 1,
+                    shift: '24h',
+                    frequency: 'daily',
+                    interval: 1,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_park_orderly',
+                    name: 'Наряд по парку — Дневальный',
+                    count: 2,
+                    shift: '24h',
+                    frequency: 'daily',
+                    interval: 1,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_canteen',
+                    name: 'Наряд по столовой — Рабочий',
+                    count: 4,
+                    shift: '24h',
+                    frequency: 'periodic',
+                    interval: 3,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_kpp3_day',
+                    name: 'КПП №3 — Патруль (День)',
+                    count: 2,
+                    shift: '12h_day',
+                    frequency: 'periodic',
+                    interval: 2,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                },
+                {
+                    id: 'duty_kpp3_night',
+                    name: 'КПП №3 — Патруль (Ночь)',
+                    count: 2,
+                    shift: '12h_night',
+                    frequency: 'periodic',
+                    interval: 2,
+                    startDay: 1,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    active: true
+                }
+            ];
+        }
+
+        function createDefaultPersonnel60() {
+            const roster = [
+                // 1 взвод (20 человек)
+                'ст. с-т Соколов А.В.', 'с-т Морозов Д.И.', 'мл. с-т Волков К.С.', 'ефр. Лебедев П.А.',
+                'ряд. Новиков М.Е.', 'ряд. Козлов А.Н.', 'ряд. Зайцев В.О.', 'ряд. Павлов И.Р.',
+                'ряд. Семёнов Е.Д.', 'ряд. Голубев Т.В.', 'ряд. Виноградов С.А.', 'ряд. Богданов Р.М.',
+                'ряд. Воробьёв Н.Ю.', 'ряд. Фёдоров Г.Л.', 'ряд. Михайлов А.П.', 'ряд. Беляев К.В.',
+                'ряд. Тарасов Д.А.', 'ряд. Белов И.С.', 'ряд. Комаров О.Н.', 'ряд. Орлов В.В.',
+                // 2 взвод (20 человек)
+                'ст. с-т Киселёв Е.А.', 'с-т Макаров А.Д.', 'мл. с-т Андреев С.И.', 'ефр. Ковалёв П.В.',
+                'ряд. Ильин М.С.', 'ряд. Гусев А.Р.', 'ряд. Титов Д.Е.', 'ряд. Кузьмин В.А.',
+                'ряд. Кудрявцев Н.О.', 'ряд. Баранов И.Г.', 'ряд. Куликов Р.С.', 'ряд. Алексеев Т.М.',
+                'ряд. Степанов К.Ю.', 'ряд. Яковлев С.В.', 'ряд. Сорокин А.И.', 'ряд. Сергеев Д.П.',
+                'ряд. Романов Е.Н.', 'ряд. Захаров В.Л.', 'ряд. Борисов М.А.', 'ряд. Королёв П.С.',
+                // 3 взвод (20 человек)
+                'ст. с-т Герасимов И.В.', 'с-т Пономарёв А.С.', 'мл. с-т Григорьев Д.Н.', 'ефр. Лазарев К.А.',
+                'ряд. Медведев С.О.', 'ряд. Ершов В.И.', 'ряд. Никитин А.Е.', 'ряд. Соболев Р.Д.',
+                'ряд. Рябов М.Ю.', 'ряд. Поляков Т.С.', 'ряд. Цветков Н.В.', 'ряд. Данилов И.А.',
+                'ряд. Жуков Е.Р.', 'ряд. Фролов П.М.', 'ряд. Журавлёв А.Г.', 'ряд. Николаев Д.В.',
+                'ряд. Крылов С.Н.', 'ряд. Максимов В.П.', 'ряд. Сидоров К.Е.', 'ряд. Осипов М.И.'
+            ];
+
+            return roster.map((name, idx) => {
+                const platoonNum = Math.floor(idx / 20) + 1;
+                const platoon = `pl_${platoonNum}`;
+                const posInPlatoon = idx % 20;
+                // Сержанты и ефрейторы (первые 4 во взводе) имеют допуск дежурного по роте и парку
+                const isSenior = posInPlatoon < 4;
+                const allowedDuties = isSenior
+                    ? ['duty_company_officer', 'duty_park_officer', 'duty_company_orderly', 'duty_park_orderly']
+                    : ['duty_company_orderly', 'duty_park_orderly', 'duty_canteen', 'duty_kpp3_day', 'duty_kpp3_night'];
+
+                // Добавим реалистичные особенности нескольким бойцам для демонстрации работы алгоритма
+                let status = 'active';
+                let allowedWeekdays = [0, 1, 2, 3, 4, 5, 6];
+                let excludedDates = '';
+
+                if (idx === 18) status = 'medical'; // В санчасти
+                if (idx === 39) status = 'business'; // В командировке
+                if (idx === 5) allowedWeekdays = [2, 4]; // Только Вт и Чт
+                if (idx === 12) allowedWeekdays = [1, 2, 3, 4, 5]; // Только будни (без выходных)
+                if (idx === 25) excludedDates = '10-15'; // Занятость с 10 по 15 число
+
+                return {
+                    id: 'p_' + (idx + 1),
+                    name,
+                    platoon,
+                    status,
+                    allowedDuties,
+                    allowedWeekdays,
+                    excludedDates
+                };
+            });
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState = { ...appState, ...parsed };
+                    // Миграция взводов для старых сохранений
+                    if (!Array.isArray(appState.platoons) || appState.platoons.length === 0) {
+                        appState.platoons = createDefaultPlatoons();
+                    }
+                    appState.platoons.forEach(pl => {
+                        if (!pl.scheduleMode) pl.scheduleMode = 'normal';
+                        if (!pl.cyclePattern) pl.cyclePattern = '2-3-1';
+                        if (!pl.cycleStartDay) pl.cycleStartDay = 1;
+                        if (!Array.isArray(pl.allowedWeekdays)) pl.allowedWeekdays = [0, 1, 2, 3, 4, 5, 6];
+                    });
+                    if (!Array.isArray(appState.duties)) {
+                        appState.duties = createDefaultDuties();
+                    }
+                    appState.duties.forEach(d => {
+                        if (!Array.isArray(d.weekdays) || d.weekdays.length === 0) {
+                            d.weekdays = [0, 1, 2, 3, 4, 5, 6];
+                        }
+                    });
+                    if (!Array.isArray(appState.personnel)) {
+                        appState.personnel = createDefaultPersonnel60();
+                    }
+                    appState.personnel.forEach(p => {
+                        if (typeof p.platoon === 'number') {
+                            p.platoon = `pl_${p.platoon}`;
+                        } else if (!p.platoon) {
+                            p.platoon = 'unassigned';
+                        }
+                    });
+                    if (!appState.schedules || typeof appState.schedules !== 'object') {
+                        appState.schedules = {};
+                    }
+                    if (!appState.lockedCells || typeof appState.lockedCells !== 'object') {
+                        appState.lockedCells = {};
+                    }
+                } else {
+                    appState.platoons = createDefaultPlatoons();
+                    appState.duties = createDefaultDuties();
+                    appState.personnel = createDefaultPersonnel60();
+                    appState.schedules = {};
+                    appState.lockedCells = {};
+                    saveState();
+                }
+            } catch (e) {
+                console.error('Ошибка чтения localStorage:', e);
+                appState.platoons = createDefaultPlatoons();
+                appState.duties = createDefaultDuties();
+                appState.personnel = createDefaultPersonnel60();
+                appState.schedules = {};
+                appState.lockedCells = {};
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                updatePersonnelBadge();
+                refreshPlatoonSelectors();
+            } catch (e) {
+                showToast('Ошибка сохранения данных в память браузера', 'error');
+            }
+        }
+
+        function updatePersonnelBadge() {
+            const badge = document.getElementById('nav-personnel-count');
+            if (badge) badge.textContent = appState.personnel.length;
+            const plBadge = document.getElementById('platoons-count-badge');
+            if (plBadge) plBadge.textContent = appState.platoons.length;
+        }
+
+        function refreshPlatoonSelectors() {
+            const filterSelect = document.getElementById('personnel-platoon-filter');
+            if (filterSelect) {
+                const prevVal = filterSelect.value;
+                filterSelect.innerHTML = `<option value="all">Все подразделения / взвода</option>` +
+                    appState.platoons.map(pl => `<option value="${pl.id}">${escapeHtml(pl.name)}</option>`).join('') +
+                    `<option value="unassigned">Без взвода</option>`;
+                if ([...filterSelect.options].some(o => o.value === prevVal)) {
+                    filterSelect.value = prevVal;
+                }
+            }
+
+            const statsFilterSelect = document.getElementById('stats-platoon-filter');
+            if (statsFilterSelect) {
+                const prevStatsVal = statsFilterSelect.value;
+                statsFilterSelect.innerHTML = `<option value="all">Все взвода</option>` +
+                    appState.platoons.map(pl => `<option value="${pl.id}">${escapeHtml(pl.name)}</option>`).join('') +
+                    `<option value="unassigned">Без взвода</option>`;
+                if ([...statsFilterSelect.options].some(o => o.value === prevStatsVal)) {
+                    statsFilterSelect.value = prevStatsVal;
+                }
+            }
+
+            const optionsHtml = appState.platoons.map(pl => `<option value="${pl.id}">${escapeHtml(pl.name)}</option>`).join('') +
+                `<option value="unassigned">Без взвода</option>`;
+
+            const personSelect = document.getElementById('person-platoon');
+            if (personSelect) {
+                const prev = personSelect.value;
+                personSelect.innerHTML = optionsHtml;
+                if ([...personSelect.options].some(o => o.value === prev)) personSelect.value = prev;
+            }
+
+            const bulkSelect = document.getElementById('bulk-platoon');
+            if (bulkSelect) {
+                const prev = bulkSelect.value;
+                bulkSelect.innerHTML = optionsHtml;
+                if ([...bulkSelect.options].some(o => o.value === prev)) bulkSelect.value = prev;
+            }
+        }
+
+        // =====================================================================
+        // 2. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДАТ И ОГРАНИЧЕНИЙ
+        // =====================================================================
+        function getPeriodKey(year = appState.year, month = appState.month) {
+            return `${year}-${String(month + 1).padStart(2, '0')}`;
+        }
+
+        function getDaysInMonth(year, month) {
+            return new Date(year, month + 1, 0).getDate();
+        }
+
+        function getWeekday(year, month, day) {
+            return new Date(year, month, day).getDay(); // 0 = Вс, 6 = Сб
+        }
+
+        function isWeekend(year, month, day) {
+            const wd = getWeekday(year, month, day);
+            return wd === 0 || wd === 6;
+        }
+
+        // Проверка, работает ли данный наряд в указанное число месяца
+        function isDutyActiveOnDay(duty, day) {
+            if (!duty.active) return false;
+            if (duty.frequency === 'daily') return true;
+            if (duty.frequency === 'weekdays') {
+                const wd = getWeekday(appState.year, appState.month, day);
+                const allowed = Array.isArray(duty.weekdays) ? duty.weekdays : [];
+                return allowed.includes(wd);
+            }
+            const start = parseInt(duty.startDay, 10) || 1;
+            const interval = parseInt(duty.interval, 10) || 2;
+            if (day < start) return false;
+            return ((day - start) % interval) === 0;
+        }
+
+        function formatDutyFrequencyLabel(duty) {
+            if (duty.frequency === 'daily') return 'Ежедневно';
+            if (duty.frequency === 'weekdays') {
+                const days = Array.isArray(duty.weekdays) ? duty.weekdays : [];
+                if (days.length === 0) return 'По дням недели (не выбраны)';
+                if (days.length === 7) return 'Ежедневно (все дни недели)';
+                const ordered = WEEKDAY_ORDER.filter(d => days.includes(d)).map(d => WEEKDAY_SHORT[d]);
+                return `По дням недели: ${ordered.join(', ')}`;
+            }
+            return `Через ${duty.interval} дн. (с ${duty.startDay}-го)`;
+        }
+
+        // Парсинг строки исключённых чисел ("5, 10-14, 25") -> Set<number>
+        function parseExcludedDays(str) {
+            const result = new Set();
+            if (!str || typeof str !== 'string') return result;
+            const parts = str.split(',');
+            for (const rawPart of parts) {
+                const part = rawPart.trim();
+                if (!part) continue;
+                if (part.includes('-')) {
+                    const [a, b] = part.split('-').map(n => parseInt(n.trim(), 10));
+                    if (!isNaN(a) && !isNaN(b)) {
+                        const start = Math.min(a, b);
+                        const end = Math.max(a, b);
+                        for (let d = start; d <= end; d++) {
+                            if (d >= 1 && d <= 31) result.add(d);
+                        }
+                    }
+                } else {
+                    const num = parseInt(part, 10);
+                    if (!isNaN(num) && num >= 1 && num <= 31) result.add(num);
+                }
+            }
+            return result;
+        }
+
+        function getCurrentScheduleMap() {
+            const key = getPeriodKey();
+            if (!appState.schedules[key]) {
+                appState.schedules[key] = {};
+            }
+            return appState.schedules[key];
+        }
+
+        function getCurrentLockedMap() {
+            const key = getPeriodKey();
+            if (!appState.lockedCells[key]) {
+                appState.lockedCells[key] = {};
+            }
+            return appState.lockedCells[key];
+        }
+
+        // Подсчёт количества бойцов указанного взвода, уже назначенных на конкретный день
+        function countPlatoonAssignedOnDay(platoonId, day, ignoreCellKey = null) {
+            if (!platoonId || platoonId === 'unassigned') return 0;
+            const schedule = getCurrentScheduleMap();
+            const personMap = new Map(appState.personnel.map(p => [p.id, p]));
+            const dutyMap = new Map(appState.duties.map(d => [d.id, d]));
+            let count = 0;
+
+            for (const [cellKey, pId] of Object.entries(schedule)) {
+                if (!pId || cellKey === ignoreCellKey) continue;
+                const parts = cellKey.split('_');
+                const cDay = parseInt(parts[0], 10);
+                if (cDay !== day) continue;
+                const slot = parseInt(parts[parts.length - 1], 10);
+                const dutyId = parts.slice(1, -1).join('_');
+                const duty = dutyMap.get(dutyId);
+                if (!duty || slot >= duty.count || !isDutyActiveOnDay(duty, day)) continue;
+
+                const person = personMap.get(pId);
+                if (person && String(person.platoon) === String(platoonId)) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        // Подсчёт статистики назначений каждого бойца за выбранный месяц
+        function calculateMonthlyStats() {
+            const daysCount = getDaysInMonth(appState.year, appState.month);
+            const schedule = getCurrentScheduleMap();
+            const dutyMap = new Map(appState.duties.map(d => [d.id, d]));
+            const stats = {};
+
+            for (const p of appState.personnel) {
+                stats[p.id] = {
+                    total: 0,
+                    weekdays: 0,
+                    weekends: 0,
+                    byDuty: {},
+                    daysAssigned: [],
+                    dayDetails: {}
+                };
+            }
+
+            for (const [cellKey, personId] of Object.entries(schedule)) {
+                if (!personId || !stats[personId]) continue;
+                const parts = cellKey.split('_');
+                const day = parseInt(parts[0], 10);
+                const slot = parseInt(parts[parts.length - 1], 10);
+                const dutyId = parts.slice(1, -1).join('_');
+                if (day < 1 || day > daysCount) continue;
+
+                const duty = dutyMap.get(dutyId);
+                if (!duty || slot >= duty.count || !isDutyActiveOnDay(duty, day)) continue;
+
+                const st = stats[personId];
+                st.total += 1;
+                if (isWeekend(appState.year, appState.month, day)) {
+                    st.weekends += 1;
+                } else {
+                    st.weekdays += 1;
+                }
+                st.byDuty[dutyId] = (st.byDuty[dutyId] || 0) + 1;
+                if (!st.daysAssigned.includes(day)) {
+                    st.daysAssigned.push(day);
+                }
+                if (!st.dayDetails[day]) st.dayDetails[day] = [];
+                st.dayDetails[day].push({
+                    dutyId,
+                    dutyName: duty.name,
+                    shift: duty.shift,
+                    slot
+                });
+            }
+
+            for (const p of appState.personnel) {
+                stats[p.id].daysAssigned.sort((a, b) => a - b);
+            }
+            return stats;
+        }
+
+        // Жёсткая проверка: занят ли уже боец в ЛЮБОМ наряде или на другой позиции в этот календарный день
+        function hasSameDayConflict(personStats, day, ignoreCellKey) {
+            const details = personStats.dayDetails[day] || [];
+            for (const item of details) {
+                const itemKey = `${day}_${item.dutyId}_${item.slot}`;
+                if (itemKey === ignoreCellKey) continue;
+                return {
+                    conflict: true,
+                    dutyName: item.dutyName
+                };
+            }
+            return { conflict: false };
+        }
+
+        // Оценка доступности бойца на конкретную дату и наряд
+        function evaluateCandidate(person, day, targetDuty, statsMap, ignoreCellKey = null) {
+            const wd = getWeekday(appState.year, appState.month, day);
+            const excludedSet = parseExcludedDays(person.excludedDates);
+            const pStats = statsMap[person.id];
+
+            // 1. Жёсткие запреты (Красный статус — недопустимо даже при нехватке людей)
+            if (person.status !== 'active') {
+                const statusLabels = { medical: 'Санчасть', business: 'Командировка', leave: 'Отпуск' };
+                return { level: 'red', hardBlock: true, reason: statusLabels[person.status] || 'Не в строю' };
+            }
+            if (!person.allowedDuties.includes(targetDuty.id)) {
+                return { level: 'red', hardBlock: true, reason: 'Нет допуска к этому наряду' };
+            }
+            if (!person.allowedWeekdays.includes(wd)) {
+                return { level: 'red', hardBlock: true, reason: `Запрещён день недели (${WEEKDAY_SHORT[wd]})` };
+            }
+            if (excludedSet.has(day)) {
+                return { level: 'red', hardBlock: true, reason: `Исключение на ${day}-е число` };
+            }
+            const sameDayCheck = hasSameDayConflict(pStats, day, ignoreCellKey);
+            if (sameDayCheck.conflict) {
+                return {
+                    level: 'red',
+                    hardBlock: true,
+                    sameDayDuplicate: true,
+                    reason: `Уже в наряде в этот день (${sameDayCheck.dutyName})`
+                };
+            }
+
+            // Проверка индивидуального расписания / квоты взвода (например, только суббота или цикл 2-3-1)
+            const platoonObj = getPlatoonObj(person.platoon);
+            if (platoonObj) {
+                const quota = getPlatoonDailyQuota(platoonObj, day);
+                if (quota === 0) {
+                    const reasonText = platoonObj.scheduleMode === 'weekdays'
+                        ? `Взвод (${platoonObj.name}) не заступает в ${WEEKDAY_SHORT[wd]}`
+                        : `По циклу взвода (${platoonObj.cyclePattern}) в этот день 0 чел.`;
+                    return {
+                        level: 'red',
+                        hardBlock: true,
+                        platoonBlocked: true,
+                        reason: reasonText
+                    };
+                }
+                if (isFinite(quota)) {
+                    const alreadyFromPlatoon = countPlatoonAssignedOnDay(platoonObj.id, day, ignoreCellKey);
+                    if (alreadyFromPlatoon >= quota) {
+                        return {
+                            level: 'yellow',
+                            hardBlock: false,
+                            platoonQuotaFull: true,
+                            reason: `Лимит взвода на день исчерпан (${alreadyFromPlatoon}/${quota} по циклу ${platoonObj.cyclePattern})`
+                        };
+                    }
+                }
+            }
+
+            // 2. Проверка интервала отдыха (Жёлтый статус при ручном выборе, запрет при автогенерации)
+            const minRest = appState.minRestDays;
+            let minDiff = Infinity;
+            for (const d of pStats.daysAssigned) {
+                // Игнорируем редактируемую ячейку, если это единственный наряд в тот день
+                const detailsOnD = (pStats.dayDetails[d] || []).filter(
+                    item => `${d}_${item.dutyId}_${item.slot}` !== ignoreCellKey
+                );
+                if (detailsOnD.length === 0) continue;
+                const diff = Math.abs(day - d);
+                if (diff > 0 && diff < minDiff) {
+                    minDiff = diff;
+                }
+            }
+
+            if (minDiff < minRest) {
+                return {
+                    level: 'yellow',
+                    hardBlock: false,
+                    restViolation: true,
+                    reason: `Нарушение отдыха (наряд был через ${minDiff} дн., норма ${minRest})`
+                };
+            }
+
+            // 3. Проверка высокой нагрузки относительно среднего
+            const activeCount = appState.personnel.filter(p => p.status === 'active').length || 1;
+            const totalAssigned = Object.values(statsMap).reduce((acc, s) => acc + s.total, 0);
+            const avgLoad = totalAssigned / activeCount;
+
+            if (pStats.total >= Math.ceil(avgLoad + 1.5) && pStats.total > 0) {
+                return {
+                    level: 'yellow',
+                    hardBlock: false,
+                    restViolation: false,
+                    reason: `Повышенная нагрузка (${pStats.total} нар. при ср. ${avgLoad.toFixed(1)})`
+                };
+            }
+
+            return {
+                level: 'green',
+                hardBlock: false,
+                restViolation: false,
+                reason: 'Свободен и отдохнул'
+            };
+        }
+
+        // =====================================================================
+        // 3. АЛГОРИТМ АВТОМАТИЧЕСКОЙ ГЕНЕРАЦИИ ГРАФИКА
+        // =====================================================================
+        function getGenerationStartDay() {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth();
+            const todayDate = now.getDate();
+            const daysInSelectedMonth = getDaysInMonth(appState.year, appState.month);
+
+            // Если выбран текущий месяц и год — начинаем генерацию с сегодняшнего числа
+            if (appState.year === currentYear && appState.month === currentMonth) {
+                return Math.min(todayDate, daysInSelectedMonth);
+            }
+            // Если выбран прошлый месяц — все дни уже прошли
+            if (appState.year < currentYear || (appState.year === currentYear && appState.month < currentMonth)) {
+                return daysInSelectedMonth + 1;
+            }
+            // Если выбран будущий месяц — генерируем с 1-го числа
+            return 1;
+        }
+
+        function updateGenerateButtonLabel() {
+            const btnLabel = document.getElementById('generate-btn-label');
+            if (!btnLabel) return;
+            const startDay = getGenerationStartDay();
+            const daysInMonth = getDaysInMonth(appState.year, appState.month);
+            if (startDay > daysInMonth) {
+                btnLabel.textContent = 'Месяц завершён';
+            } else if (startDay > 1) {
+                btnLabel.textContent = `Сгенерировать с ${startDay}-го числа`;
+            } else {
+                btnLabel.textContent = 'Сгенерировать график';
+            }
+        }
+
+        function generateSchedule() {
+            const daysCount = getDaysInMonth(appState.year, appState.month);
+            const startDay = getGenerationStartDay();
+
+            if (startDay > daysCount) {
+                showToast(
+                    `Выбран прошедший месяц (${MONTH_NAMES[appState.month]} ${appState.year} г.). Прошлые даты защищены от перезаписи.`,
+                    'warning'
+                );
+                return;
+            }
+
+            const key = getPeriodKey();
+            const existingSchedule = getCurrentScheduleMap();
+            const lockedMap = getCurrentLockedMap();
+            const preservedSchedule = {};
+
+            // Сохраняем:
+            // 1) Все назначения за прошедшие дни (строго до startDay)
+            // 2) Все вручную закреплённые ячейки (lockedCells) начиная с startDay, чтобы генератор подстраивался под них
+            let preservedLockedCount = 0;
+            for (const [cellKey, personId] of Object.entries(existingSchedule)) {
+                const dayNum = parseInt(cellKey.split('_')[0], 10);
+                if (isNaN(dayNum) || !personId) continue;
+
+                if (dayNum < startDay) {
+                    preservedSchedule[cellKey] = personId;
+                } else if (lockedMap[cellKey]) {
+                    preservedSchedule[cellKey] = personId;
+                    preservedLockedCount++;
+                }
+            }
+
+            appState.schedules[key] = preservedSchedule;
+
+            const activeDuties = appState.duties.filter(d => d.active);
+            if (activeDuties.length === 0) {
+                showToast('Нет активных видов нарядов для генерации', 'warning');
+                renderScheduleTable();
+                renderStatsTable();
+                return;
+            }
+
+            // Сортируем наряды по дефицитности: сначала те, к которым допущено меньше людей
+            const sortedDuties = [...activeDuties].sort((a, b) => {
+                const countA = appState.personnel.filter(p => p.status === 'active' && p.allowedDuties.includes(a.id)).length;
+                const countB = appState.personnel.filter(p => p.status === 'active' && p.allowedDuties.includes(b.id)).length;
+                return countA - countB;
+            });
+
+            let unfilledSlots = 0;
+            let totalSlots = 0;
+
+            for (let day = startDay; day <= daysCount; day++) {
+                const weekendFlag = isWeekend(appState.year, appState.month, day);
+                // Множество ID бойцов, уже назначенных на ЛЮБОЙ наряд в этот календарный день
+                // (сразу наполняем теми, кто уже закреплён вручную на этот день)
+                const assignedTodaySet = new Set();
+                for (const [cKey, pId] of Object.entries(preservedSchedule)) {
+                    const cDay = parseInt(cKey.split('_')[0], 10);
+                    if (cDay === day && pId) {
+                        assignedTodaySet.add(pId);
+                    }
+                }
+
+                for (const duty of sortedDuties) {
+                    if (!isDutyActiveOnDay(duty, day)) continue;
+
+                    for (let slot = 0; slot < duty.count; slot++) {
+                        totalSlots++;
+                        const cellKey = `${day}_${duty.id}_${slot}`;
+
+                        // Если ячейка закреплена вручную и в ней стоит боец — не перезаписываем её!
+                        if (lockedMap[cellKey] && preservedSchedule[cellKey]) {
+                            continue;
+                        }
+
+                        // calculateMonthlyStats() автоматически учитывает и прошлые дни, и закреплённых бойцов,
+                        // и уже распределённые новые дни, обеспечивая баланс нагрузки, отдых и квоты взводов
+                        const statsMap = calculateMonthlyStats();
+
+                        // Собираем только тех кандидатов, кто:
+                        // 1) ещё НЕ стоит ни в одном наряде в этот день (!assignedTodaySet.has(person.id))
+                        // 2) проходит все жёсткие ограничения (статус, допуск, день недели, дата исключения, дни взвода)
+                        // 3) не превышает дневную квоту своего взвода (!check.platoonQuotaFull)
+                        // 4) соблюдает минимальный интервал отдыха (!check.restViolation)
+                        const validCandidates = [];
+                        for (const person of appState.personnel) {
+                            if (assignedTodaySet.has(person.id)) continue;
+                            const check = evaluateCandidate(person, day, duty, statsMap, null);
+                            if (check.level !== 'red' && !check.hardBlock && !check.restViolation && !check.platoonQuotaFull) {
+                                validCandidates.push(person);
+                            }
+                        }
+
+                        // Если людей не хватает — оставляем слот вакантным (никого не дублируем!)
+                        if (validCandidates.length === 0) {
+                            preservedSchedule[cellKey] = null;
+                            unfilledSlots++;
+                            continue;
+                        }
+
+                        // Сортируем подходящих кандидатов:
+                        // 1. Приоритет взводам с обязательной циклической нормой на этот день (у кого квота ещё не добрана)
+                        // 2. Меньше всего нарядов с начала месяца (с учётом прошедших дней и ручных закреплений!)
+                        // 3. В выходные — меньше всего выходных нарядов за весь месяц
+                        // 4. Давность последнего наряда (кто дольше отдыхал, тот выше)
+                        // 5. Небольшой случайный фактор при полном равенстве
+                        validCandidates.sort((a, b) => {
+                            const plA = getPlatoonObj(a.platoon);
+                            const plB = getPlatoonObj(b.platoon);
+                            const quotaA = plA ? getPlatoonDailyQuota(plA, day) : Infinity;
+                            const quotaB = plB ? getPlatoonDailyQuota(plB, day) : Infinity;
+                            const hasTargetCycleA = isFinite(quotaA) && quotaA > 0;
+                            const hasTargetCycleB = isFinite(quotaB) && quotaB > 0;
+                            if (hasTargetCycleA !== hasTargetCycleB) {
+                                return hasTargetCycleA ? -1 : 1;
+                            }
+
+                            const stA = statsMap[a.id];
+                            const stB = statsMap[b.id];
+
+                            if (stA.total !== stB.total) {
+                                return stA.total - stB.total;
+                            }
+                            if (weekendFlag && stA.weekends !== stB.weekends) {
+                                return stA.weekends - stB.weekends;
+                            }
+                            const lastA = stA.daysAssigned.length ? stA.daysAssigned[stA.daysAssigned.length - 1] : -10;
+                            const lastB = stB.daysAssigned.length ? stB.daysAssigned[stB.daysAssigned.length - 1] : -10;
+                            if (lastA !== lastB) {
+                                return lastA - lastB;
+                            }
+                            return Math.random() - 0.5;
+                        });
+
+                        const chosen = validCandidates[0];
+                        preservedSchedule[cellKey] = chosen.id;
+                        assignedTodaySet.add(chosen.id);
+                    }
+                }
+            }
+
+            saveState();
+            renderScheduleTable();
+            renderStatsTable();
+
+            const filledSlots = totalSlots - unfilledSlots;
+            const lockNote = preservedLockedCount > 0 ? `, учтено ручных замен: ${preservedLockedCount}` : '';
+            const periodNote = startDay > 1
+                ? `с ${startDay}-го по ${daysCount}-е число (прошлое сохранено${lockNote})`
+                : `на ${MONTH_NAMES[appState.month]}${lockNote ? ` (${lockNote.slice(2)})` : ''}`;
+
+            if (unfilledSlots > 0) {
+                showToast(
+                    `График ${periodNote}: заполнено ${filledSlots} из ${totalSlots} мест, вакантных: ${unfilledSlots}.`,
+                    'warning'
+                );
+            } else {
+                showToast(`График ${periodNote} сформирован (${filledSlots} из ${totalSlots} мест)!`, 'success');
+            }
+        }
+
+        function confirmClearSchedule() {
+            openConfirmDialog(
+                'Очистить график?',
+                `Все назначения и ручные закрепления за ${MONTH_NAMES[appState.month]} ${appState.year} г. будут удалены.`,
+                () => {
+                    const key = getPeriodKey();
+                    appState.schedules[key] = {};
+                    appState.lockedCells[key] = {};
+                    saveState();
+                    renderScheduleTable();
+                    renderStatsTable();
+                    showToast('График очищен', 'info');
+                }
+            );
+        }
+
+        // =====================================================================
+        // 4. РЕНДЕРИНГ ТАБЛИЦЫ ГРАФИКА НАРЯДОВ
+        // =====================================================================
+        function renderScheduleTable() {
+            const wrapper = document.getElementById('schedule-table-wrapper');
+            const daysCount = getDaysInMonth(appState.year, appState.month);
+            const schedule = getCurrentScheduleMap();
+            const personMap = new Map(appState.personnel.map(p => [p.id, p]));
+            const activeDuties = appState.duties.filter(d => d.active);
+
+            if (activeDuties.length === 0) {
+                wrapper.innerHTML = `<div class="p-8 text-center text-slate-500">Нет активных видов нарядов. Перейдите во вкладку «Виды нарядов» и включите или создайте наряды.</div>`;
+                return;
+            }
+
+            // Построение заголовка дней месяца
+            let theadHtml = `
+                <table class="border-collapse text-xs sm:text-[13px] w-max min-w-full">
+                    <thead>
+                        <tr class="bg-slate-800 text-white">
+                            <th class="sticky-corner bg-slate-900 text-left px-3 py-2.5 min-w-[190px] sm:min-w-[230px] border-b border-r border-slate-700 font-semibold">
+                                Вид наряда / Должность
+                            </th>`;
+
+            for (let day = 1; day <= daysCount; day++) {
+                const wd = getWeekday(appState.year, appState.month, day);
+                const wknd = wd === 0 || wd === 6;
+                const now = new Date();
+                const isToday = (appState.year === now.getFullYear() && appState.month === now.getMonth() && day === now.getDate());
+                const thBg = isToday
+                    ? 'bg-blue-700 text-white ring-2 ring-inset ring-blue-300'
+                    : wknd
+                        ? 'bg-amber-900/90 text-amber-100'
+                        : 'bg-slate-800 text-slate-100';
+                theadHtml += `
+                    <th class="sticky-header ${thBg} px-1.5 py-1.5 min-w-[84px] sm:min-w-[96px] text-center border-b border-r border-slate-700">
+                        <div class="font-bold text-xs sm:text-sm leading-none">${day}${isToday ? ' •' : ''}</div>
+                        <div class="text-[10px] opacity-80 mt-0.5 uppercase">${isToday ? 'Сегодня' : WEEKDAY_SHORT[wd]}</div>
+                    </th>`;
+            }
+            theadHtml += `</tr></thead><tbody class="divide-y divide-slate-200">`;
+
+            let totalActiveSlots = 0;
+            let assignedSlots = 0;
+            let emptySlots = 0;
+
+            // Построение строк по нарядам и слотам
+            for (const duty of activeDuties) {
+                const shiftBadge = duty.shift === '24h'
+                    ? '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-semibold">24ч</span>'
+                    : duty.shift === '12h_day'
+                        ? '<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-semibold">12ч День</span>'
+                        : '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-semibold">12ч Ночь</span>';
+
+                const freqText = formatDutyFrequencyLabel(duty);
+
+                for (let slot = 0; slot < duty.count; slot++) {
+                    const rowBg = slot % 2 === 0 ? 'bg-white' : 'bg-slate-50/70';
+                    theadHtml += `<tr class="${rowBg} hover:bg-blue-50/40 transition">`;
+
+                    // Первая колонка (липкая)
+                    theadHtml += `
+                        <td class="sticky-col ${rowBg} px-3 py-2 border-r border-slate-200 align-middle">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <span class="font-semibold text-slate-900 leading-tight">
+                                    ${escapeHtml(duty.name)} ${duty.count > 1 ? `<span class="text-slate-400 font-normal">#${slot + 1}</span>` : ''}
+                                </span>
+                                ${shiftBadge}
+                            </div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">${freqText}</div>
+                        </td>`;
+
+                    // Ячейки по дням месяца
+                    for (let day = 1; day <= daysCount; day++) {
+                        const wknd = isWeekend(appState.year, appState.month, day);
+                        const dutyOn = isDutyActiveOnDay(duty, day);
+
+                        if (!dutyOn) {
+                            theadHtml += `
+                                <td class="${wknd ? 'bg-amber-50/40' : 'bg-slate-100/70'} border-r border-slate-200 text-center text-slate-300 select-none">
+                                    —
+                                </td>`;
+                            continue;
+                        }
+
+                        totalActiveSlots++;
+                        const cellKey = `${day}_${duty.id}_${slot}`;
+                        const lockedMap = getCurrentLockedMap();
+                        const isLocked = Boolean(lockedMap[cellKey]);
+                        const personId = schedule[cellKey];
+                        const person = personId ? personMap.get(personId) : null;
+
+                        if (person) {
+                            assignedSlots++;
+                            // Сокращаем звание для компактности в ячейке, оставляя Фамилию И.О.
+                            const shortName = formatCompactName(person.name);
+                            const platoonLabel = getPlatoonName(person.platoon);
+                            const lockIndicator = isLocked
+                                ? `<span class="text-blue-600 font-bold mr-0.5" title="Закреплено вручную — сохранится при генерации">🔒</span>`
+                                : '';
+                            const cellBg = isLocked
+                                ? (wknd ? 'bg-amber-100/90 hover:bg-amber-200/80 ring-1 ring-inset ring-blue-400' : 'bg-blue-50/80 hover:bg-blue-100/80 ring-1 ring-inset ring-blue-400')
+                                : (wknd ? 'bg-amber-50/70 hover:bg-amber-100' : 'hover:bg-blue-100/70');
+                            theadHtml += `
+                                <td onclick="openAssignModal(${day}, '${duty.id}', ${slot})"
+                                    class="${cellBg} cursor-pointer px-1.5 py-1.5 border-r border-slate-200 text-center transition group">
+                                    <div class="font-medium text-slate-900 group-hover:text-blue-700 truncate max-w-[92px] mx-auto" title="${escapeHtml(person.name)} (${escapeHtml(platoonLabel)})${isLocked ? ' — Закреплено вручную' : ''}">
+                                        ${lockIndicator}${escapeHtml(shortName)}
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 leading-none mt-0.5 truncate max-w-[90px] mx-auto">${escapeHtml(platoonLabel)}</div>
+                                </td>`;
+                        } else {
+                            emptySlots++;
+                            theadHtml += `
+                                <td onclick="openAssignModal(${day}, '${duty.id}', ${slot})"
+                                    class="bg-rose-50/80 hover:bg-rose-100 cursor-pointer px-1.5 py-1.5 border-r border-slate-200 text-center transition">
+                                    <span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-semibold whitespace-nowrap">
+                                        — Вакантно —
+                                    </span>
+                                </td>`;
+                        }
+                    }
+                    theadHtml += `</tr>`;
+                }
+            }
+
+            theadHtml += `</tbody></table>`;
+            wrapper.innerHTML = theadHtml;
+
+            // Обновляем сводные бейджи над таблицей
+            const lockedCount = Object.values(getCurrentLockedMap()).filter(Boolean).length;
+            const badgesEl = document.getElementById('schedule-summary-badges');
+            badgesEl.innerHTML = `
+                <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-medium">Всего смен: <b>${totalActiveSlots}</b></span>
+                <span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 font-medium border border-emerald-200">Закрыто: <b>${assignedSlots}</b></span>
+                ${lockedCount > 0 ? `<span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium border border-blue-200">🔒 Закреплено: <b>${lockedCount}</b></span>` : ''}
+                ${emptySlots > 0
+                    ? `<span class="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 font-medium border border-rose-200">Вакантно: <b>${emptySlots}</b></span>`
+                    : `<span class="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-medium border border-blue-200">График полностью укомплектован</span>`
+                }
+            `;
+        }
+
+        function formatCompactName(fullName) {
+            // Убираем звание в начале (ряд., ефр., мл. с-т, с-т, ст. с-т), если оно есть, чтобы в ячейке крупно читалась фамилия
+            return fullName.replace(/^(ст\.\s*с-т|мл\.\s*с-т|с-т|ефр\.|ряд\.)\s+/i, '');
+        }
+
+        // =====================================================================
+        // 5. РУЧНОЕ РЕДАКТИРОВАНИЕ ЯЧЕЙКИ (МОДАЛЬНОЕ ОКНО ЗАМЕНЫ)
+        // =====================================================================
+        function openAssignModal(day, dutyId, slot) {
+            const duty = appState.duties.find(d => d.id === dutyId);
+            if (!duty) return;
+
+            currentAssignContext = { day, dutyId, slot };
+            const cellKey = `${day}_${dutyId}_${slot}`;
+            const schedule = getCurrentScheduleMap();
+            const lockedMap = getCurrentLockedMap();
+            const currentPersonId = schedule[cellKey];
+            const currentPerson = appState.personnel.find(p => p.id === currentPersonId);
+            const isLocked = Boolean(lockedMap[cellKey]);
+
+            const wd = getWeekday(appState.year, appState.month, day);
+            document.getElementById('assign-modal-date').textContent =
+                `${day} ${MONTH_NAMES[appState.month]} ${appState.year} г. (${WEEKDAY_SHORT[wd]})`;
+            document.getElementById('assign-modal-title').textContent =
+                `${duty.name}${duty.count > 1 ? ` #${slot + 1}` : ''}`;
+            document.getElementById('assign-modal-current').textContent =
+                currentPerson
+                    ? `Сейчас назначен: ${currentPerson.name} (${getPlatoonName(currentPerson.platoon)})${isLocked ? ' • Закреплено 🔒' : ''}`
+                    : 'Сейчас позиция не закрыта';
+
+            const lockBtn = document.getElementById('toggle-lock-cell-btn');
+            if (lockBtn) {
+                if (currentPerson) {
+                    lockBtn.classList.remove('hidden');
+                    lockBtn.textContent = isLocked ? '🔓 Открепить' : '🔒 Закрепить';
+                } else {
+                    lockBtn.classList.add('hidden');
+                }
+            }
+
+            document.getElementById('assign-search').value = '';
+            renderAssignCandidates();
+
+            const modal = document.getElementById('assign-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAssignModal() {
+            const modal = document.getElementById('assign-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            currentAssignContext = null;
+        }
+
+        function renderAssignCandidates() {
+            if (!currentAssignContext) return;
+            const { day, dutyId, slot } = currentAssignContext;
+            const duty = appState.duties.find(d => d.id === dutyId);
+            const cellKey = `${day}_${dutyId}_${slot}`;
+            const search = document.getElementById('assign-search').value.trim().toLowerCase();
+            const statsMap = calculateMonthlyStats();
+            const schedule = getCurrentScheduleMap();
+            const currentPersonId = schedule[cellKey];
+
+            // Оцениваем каждого бойца
+            const evaluated = appState.personnel
+                .filter(p => !search || p.name.toLowerCase().includes(search))
+                .map(person => {
+                    const evalRes = evaluateCandidate(person, day, duty, statsMap, cellKey);
+                    return {
+                        person,
+                        evalRes,
+                        stats: statsMap[person.id]
+                    };
+                });
+
+            // Сортировка: сначала по статусу (green -> yellow -> red), внутри группы — по наименьшему числу нарядов
+            const priority = { green: 0, yellow: 1, red: 2 };
+            evaluated.sort((a, b) => {
+                if (priority[a.evalRes.level] !== priority[b.evalRes.level]) {
+                    return priority[a.evalRes.level] - priority[b.evalRes.level];
+                }
+                if (a.stats.total !== b.stats.total) {
+                    return a.stats.total - b.stats.total;
+                }
+                return a.person.name.localeCompare(b.person.name, 'ru');
+            });
+
+            const listEl = document.getElementById('assign-candidates-list');
+            if (evaluated.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-sm text-slate-400 py-6">Бойцы не найдены</div>`;
+                return;
+            }
+
+            listEl.innerHTML = evaluated.map(({ person, evalRes, stats }) => {
+                const isSelected = person.id === currentPersonId;
+                const badgeStyles = {
+                    green: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/80',
+                    yellow: 'bg-amber-50 border-amber-200 hover:bg-amber-100/80',
+                    red: 'bg-rose-50/70 border-rose-200 hover:bg-rose-100/70 opacity-85'
+                }[evalRes.level];
+
+                const dotColor = {
+                    green: 'bg-emerald-500',
+                    yellow: 'bg-amber-400',
+                    red: 'bg-rose-500'
+                }[evalRes.level];
+
+                const reasonColor = {
+                    green: 'text-emerald-700',
+                    yellow: 'text-amber-800',
+                    red: 'text-rose-700 font-medium'
+                }[evalRes.level];
+
+                return `
+                    <button type="button" onclick="selectCandidateForCell('${person.id}')"
+                        ${evalRes.sameDayDuplicate ? 'disabled title="Нельзя назначить дважды в один календарный день"' : ''}
+                        class="w-full text-left p-2.5 rounded-xl border ${badgeStyles} ${isSelected ? 'ring-2 ring-blue-600' : ''} ${evalRes.sameDayDuplicate ? 'cursor-not-allowed opacity-60' : ''} flex items-center justify-between gap-2 transition">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full ${dotColor} shrink-0"></span>
+                                <span class="font-semibold text-sm text-slate-900 truncate">${escapeHtml(person.name)}</span>
+                                <span class="text-[11px] px-1.5 py-0.2 rounded bg-white/80 text-slate-600 border border-slate-200 shrink-0">${escapeHtml(getPlatoonName(person.platoon))}</span>
+                            </div>
+                            <div class="text-xs ${reasonColor} mt-0.5 pl-4 truncate">${escapeHtml(evalRes.reason)}</div>
+                        </div>
+                        <div class="text-right shrink-0 pl-2">
+                            <div class="text-xs font-bold text-slate-800">${stats.total} нар.</div>
+                            <div class="text-[10px] text-slate-500">вых: ${stats.weekends}</div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectCandidateForCell(personId) {
+            if (!currentAssignContext) return;
+            const { day, dutyId, slot } = currentAssignContext;
+            const cellKey = `${day}_${dutyId}_${slot}`;
+            const duty = appState.duties.find(d => d.id === dutyId);
+            const person = appState.personnel.find(p => p.id === personId);
+            if (!duty || !person) return;
+
+            const statsMap = calculateMonthlyStats();
+            const check = evaluateCandidate(person, day, duty, statsMap, cellKey);
+            if (check.sameDayDuplicate) {
+                showToast(`Запрещено: ${person.name} уже назначен в наряд в этот день!`, 'error');
+                return;
+            }
+
+            const schedule = getCurrentScheduleMap();
+            const lockedMap = getCurrentLockedMap();
+            schedule[cellKey] = personId;
+            // Автоматически закрепляем ручной выбор, чтобы при перегенерации боец остался в этот день
+            lockedMap[cellKey] = true;
+
+            saveState();
+            renderScheduleTable();
+            renderStatsTable();
+            closeAssignModal();
+            showToast(`Назначен и закреплён 🔒: ${person.name}`, 'success');
+        }
+
+        function toggleCurrentCellLock() {
+            if (!currentAssignContext) return;
+            const { day, dutyId, slot } = currentAssignContext;
+            const cellKey = `${day}_${dutyId}_${slot}`;
+            const lockedMap = getCurrentLockedMap();
+            if (lockedMap[cellKey]) {
+                delete lockedMap[cellKey];
+                showToast('Закрепление снято (ячейка будет обновляться при генерации)', 'info');
+            } else {
+                lockedMap[cellKey] = true;
+                showToast('Ячейка закреплена 🔒 — сохранится при перегенерации', 'success');
+            }
+            saveState();
+            renderScheduleTable();
+            closeAssignModal();
+        }
+
+        function clearCellAssignment() {
+            if (!currentAssignContext) return;
+            const { day, dutyId, slot } = currentAssignContext;
+            const cellKey = `${day}_${dutyId}_${slot}`;
+            const schedule = getCurrentScheduleMap();
+            const lockedMap = getCurrentLockedMap();
+            schedule[cellKey] = null;
+            delete lockedMap[cellKey];
+
+            saveState();
+            renderScheduleTable();
+            renderStatsTable();
+            closeAssignModal();
+            showToast('Позиция освобождена', 'info');
+        }
+
+        // =====================================================================
+        // 6. УПРАВЛЕНИЕ ЛИЧНЫМ СОСТАВОМ И ВЗВОДАМИ
+        // =====================================================================
+        function openPlatoonsModal() {
+            document.getElementById('new-platoon-name').value = '';
+            renderPlatoonsModalList();
+            const modal = document.getElementById('platoons-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePlatoonsModal() {
+            const modal = document.getElementById('platoons-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderPlatoonsModalList() {
+            const container = document.getElementById('platoons-modal-list');
+            if (appState.platoons.length === 0) {
+                container.innerHTML = `<div class="text-center text-sm text-slate-400 py-6">Список взводов пуст. Добавьте первый взвод выше.</div>`;
+                return;
+            }
+
+            container.innerHTML = appState.platoons.map(pl => {
+                const count = appState.personnel.filter(p => p.platoon === pl.id).length;
+                const mode = pl.scheduleMode || 'normal';
+                const allowedDays = new Set(Array.isArray(pl.allowedWeekdays) ? pl.allowedWeekdays : [0, 1, 2, 3, 4, 5, 6]);
+
+                return `
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                        <div class="flex items-center gap-2">
+                            <input type="text" value="${escapeHtml(pl.name)}"
+                                onchange="renamePlatoon('${pl.id}', this.value)"
+                                class="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500"
+                                title="Измените название и нажмите Enter или кликните вне поля">
+                            <span class="text-xs text-slate-600 px-2 py-1 bg-white rounded-lg border border-slate-200 shrink-0 font-medium">
+                                ${count} чел.
+                            </span>
+                            <button type="button" onclick="deletePlatoon('${pl.id}')"
+                                class="p-2 text-rose-600 hover:bg-rose-100 rounded-lg transition shrink-0" title="Удалить взвод">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                            </button>
+                        </div>
+
+                        <!-- Выбор режима нарядов для взвода -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                            <label class="text-xs font-semibold text-slate-600">Режим заступления взвода:</label>
+                            <select onchange="updatePlatoonScheduleMode('${pl.id}', this.value)"
+                                class="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:ring-2 focus:ring-blue-500">
+                                <option value="normal" ${mode === 'normal' ? 'selected' : ''}>Обычный (все дни без ограничений)</option>
+                                <option value="cycle" ${mode === 'cycle' ? 'selected' : ''}>Цикл кол-ва человек (напр. 2-3-1)</option>
+                                <option value="weekdays" ${mode === 'weekdays' ? 'selected' : ''}>Только определённые дни недели</option>
+                            </select>
+                        </div>
+
+                        <!-- Настройки циклического режима (2-3-1) -->
+                        ${mode === 'cycle' ? `
+                            <div class="bg-white border border-blue-200 rounded-lg p-2.5 space-y-2">
+                                <div class="grid grid-cols-3 gap-2">
+                                    <div class="col-span-2">
+                                        <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Цикл чел./день через дефис</label>
+                                        <input type="text" value="${escapeHtml(pl.cyclePattern || '2-3-1')}"
+                                            onchange="updatePlatoonCycle('${pl.id}', this.value, null)"
+                                            placeholder="Например: 2-3-1"
+                                            class="w-full bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Старт с числа</label>
+                                        <input type="number" min="1" max="31" value="${pl.cycleStartDay || 1}"
+                                            onchange="updatePlatoonCycle('${pl.id}', null, this.value)"
+                                            class="w-full bg-slate-50 border border-slate-300 rounded-md px-2 py-1 text-xs font-semibold text-center text-slate-900">
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-500">Пример: <b>2-3-1</b> — в 1-й день цикла от взвода идут 2 чел., во 2-й — 3 чел., в 3-й — 1 чел., далее повтор.</p>
+                            </div>
+                        ` : ''}
+
+                        <!-- Настройки конкретных дней недели для взвода (например, только Сб) -->
+                        ${mode === 'weekdays' ? `
+                            <div class="bg-white border border-amber-200 rounded-lg p-2.5 space-y-1.5">
+                                <div class="text-[11px] font-semibold text-slate-600">Разрешённые дни недели для взвода:</div>
+                                <div class="grid grid-cols-7 gap-1">
+                                    ${WEEKDAY_ORDER.map(wd => `
+                                        <label class="cursor-pointer select-none">
+                                            <input type="checkbox" ${allowedDays.has(wd) ? 'checked' : ''}
+                                                onchange="togglePlatoonWeekday('${pl.id}', ${wd}, this.checked)"
+                                                class="peer hidden">
+                                            <div class="text-center py-1.5 rounded border border-slate-300 text-[11px] font-bold text-slate-500 peer-checked:bg-amber-600 peer-checked:text-white peer-checked:border-amber-600 transition">
+                                                ${WEEKDAY_SHORT[wd]}
+                                            </div>
+                                        </label>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addPlatoonSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('new-platoon-name');
+            const name = input.value.trim();
+            if (!name) return;
+
+            if (appState.platoons.some(pl => pl.name.toLowerCase() === name.toLowerCase())) {
+                showToast('Взвод с таким названием уже существует', 'warning');
+                return;
+            }
+
+            appState.platoons.push({
+                id: 'pl_' + Date.now(),
+                name,
+                scheduleMode: 'normal',
+                cyclePattern: '2-3-1',
+                cycleStartDay: 1,
+                allowedWeekdays: [0, 1, 2, 3, 4, 5, 6]
+            });
+            input.value = '';
+            saveState();
+            renderPlatoonsModalList();
+            renderPersonnelList();
+            showToast(`Подразделение «${name}» добавлено`, 'success');
+        }
+
+        function updatePlatoonScheduleMode(platoonId, newMode) {
+            const pl = appState.platoons.find(item => item.id === platoonId);
+            if (!pl) return;
+            pl.scheduleMode = newMode;
+            if (newMode === 'weekdays' && (!Array.isArray(pl.allowedWeekdays) || pl.allowedWeekdays.length === 7)) {
+                pl.allowedWeekdays = [6]; // По умолчанию предлагаем субботу, пользователь может выбрать любые дни
+            }
+            saveState();
+            renderPlatoonsModalList();
+            renderPersonnelList();
+            showToast(`Режим взвода «${pl.name}» обновлён`, 'success');
+        }
+
+        function updatePlatoonCycle(platoonId, patternRaw, startDayRaw) {
+            const pl = appState.platoons.find(item => item.id === platoonId);
+            if (!pl) return;
+            if (patternRaw !== null) {
+                const parsed = parsePlatoonCycle(patternRaw);
+                if (parsed.length === 0) {
+                    showToast('Укажите числа через дефис, например: 2-3-1', 'warning');
+                    renderPlatoonsModalList();
+                    return;
+                }
+                pl.cyclePattern = parsed.join('-');
+            }
+            if (startDayRaw !== null) {
+                pl.cycleStartDay = Math.min(31, Math.max(1, parseInt(startDayRaw, 10) || 1));
+            }
+            saveState();
+            renderPlatoonsModalList();
+            renderPersonnelList();
+            showToast(`Цикл взвода «${pl.name}»: ${pl.cyclePattern} (с ${pl.cycleStartDay}-го)`, 'success');
+        }
+
+        function togglePlatoonWeekday(platoonId, wd, isChecked) {
+            const pl = appState.platoons.find(item => item.id === platoonId);
+            if (!pl) return;
+            const current = new Set(Array.isArray(pl.allowedWeekdays) ? pl.allowedWeekdays : []);
+            if (isChecked) {
+                current.add(wd);
+            } else {
+                current.delete(wd);
+            }
+            pl.allowedWeekdays = Array.from(current);
+            saveState();
+            renderPersonnelList();
+        }
+
+        function renamePlatoon(platoonId, newNameRaw) {
+            const newName = newNameRaw.trim();
+            const pl = appState.platoons.find(item => item.id === platoonId);
+            if (!pl) return;
+
+            if (!newName) {
+                renderPlatoonsModalList();
+                showToast('Название взвода не может быть пустым', 'warning');
+                return;
+            }
+            if (pl.name === newName) return;
+
+            pl.name = newName;
+            saveState();
+            renderPersonnelList();
+            renderScheduleTable();
+            renderStatsTable();
+            showToast(`Переименовано в «${newName}»`, 'success');
+        }
+
+        function deletePlatoon(platoonId) {
+            const pl = appState.platoons.find(item => item.id === platoonId);
+            if (!pl) return;
+
+            const membersCount = appState.personnel.filter(p => p.platoon === platoonId).length;
+            const fallbackPlatoon = appState.platoons.find(item => item.id !== platoonId);
+            const targetLabel = fallbackPlatoon ? `«${fallbackPlatoon.name}»` : '«Без взвода»';
+
+            const msg = membersCount > 0
+                ? `В подразделении «${pl.name}» числится ${membersCount} чел. При удалении они будут переведены в ${targetLabel}.`
+                : `Удалить подразделение «${pl.name}»?`;
+
+            openConfirmDialog('Удалить взвод?', msg, () => {
+                const targetId = fallbackPlatoon ? fallbackPlatoon.id : 'unassigned';
+                appState.personnel.forEach(p => {
+                    if (p.platoon === platoonId) {
+                        p.platoon = targetId;
+                    }
+                });
+                appState.platoons = appState.platoons.filter(item => item.id !== platoonId);
+                saveState();
+                renderPlatoonsModalList();
+                renderPersonnelList();
+                renderScheduleTable();
+                renderStatsTable();
+                showToast(`Взвод «${pl.name}» удалён`, 'info');
+            });
+        }
+
+        function renderPersonnelList() {
+            const container = document.getElementById('personnel-list-container');
+            const search = document.getElementById('personnel-search').value.trim().toLowerCase();
+            const platoonFilter = document.getElementById('personnel-platoon-filter').value;
+            const statusFilter = document.getElementById('personnel-status-filter').value;
+            const dutyMap = new Map(appState.duties.map(d => [d.id, d.name]));
+
+            const filtered = appState.personnel.filter(p => {
+                if (search && !p.name.toLowerCase().includes(search)) return false;
+                if (platoonFilter !== 'all' && String(p.platoon) !== platoonFilter) return false;
+                if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-full bg-white rounded-xl p-8 text-center text-slate-500 border border-slate-200">По заданным фильтрам военнослужащие не найдены.</div>`;
+                return;
+            }
+
+            const statusConfig = {
+                active: { label: 'В строю', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+                medical: { label: 'Санчасть', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+                business: { label: 'Командировка', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+                leave: { label: 'Отпуск', cls: 'bg-sky-100 text-sky-800 border-sky-200' }
+            };
+
+            container.innerHTML = filtered.map(person => {
+                const st = statusConfig[person.status] || statusConfig.active;
+                const dutiesNames = person.allowedDuties
+                    .map(id => dutyMap.get(id))
+                    .filter(Boolean)
+                    .map(n => n.split('—')[0].trim());
+
+                const daysText = person.allowedWeekdays.length === 7
+                    ? 'Все дни недели'
+                    : WEEKDAY_ORDER.filter(d => person.allowedWeekdays.includes(d)).map(d => WEEKDAY_SHORT[d]).join(', ');
+
+                return `
+                    <div onclick="openPersonModal('${person.id}')" class="bg-white rounded-xl border border-slate-200 hover:border-blue-400 p-3.5 shadow-xs cursor-pointer transition flex flex-col justify-between gap-2.5">
+                        <div>
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-sm sm:text-base">${escapeHtml(person.name)}</h3>
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                        <span class="text-xs text-slate-500">${escapeHtml(getPlatoonName(person.platoon))}</span>
+                                        ${(() => {
+                                            const plObj = getPlatoonObj(person.platoon);
+                                            if (plObj && plObj.scheduleMode && plObj.scheduleMode !== 'normal') {
+                                                return `<span class="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium">${escapeHtml(formatPlatoonRuleSummary(plObj))}</span>`;
+                                            }
+                                            return '';
+                                        })()}
+                                    </div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}">${st.label}</span>
+                            </div>
+
+                            <div class="mt-2.5 flex flex-wrap gap-1">
+                                ${dutiesNames.length > 0
+                                    ? dutiesNames.map(dn => `<span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[11px]">${escapeHtml(dn)}</span>`).join('')
+                                    : `<span class="text-xs text-rose-600">Нет допусков к нарядам</span>`
+                                }
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>График: <b class="text-slate-700">${daysText}</b></span>
+                            ${person.excludedDates ? `<span class="text-amber-700 font-medium">Искл: ${escapeHtml(person.excludedDates)}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openPersonModal(personId) {
+            refreshPlatoonSelectors();
+            const modal = document.getElementById('person-modal');
+            const deleteBtn = document.getElementById('delete-person-btn');
+            const person = personId ? appState.personnel.find(p => p.id === personId) : null;
+
+            const defaultPlatoon = appState.platoons.length > 0 ? appState.platoons[0].id : 'unassigned';
+
+            document.getElementById('person-modal-title').textContent = person ? 'Редактирование бойца' : 'Новый боец';
+            document.getElementById('person-id').value = person ? person.id : '';
+            document.getElementById('person-name').value = person ? person.name : '';
+            document.getElementById('person-platoon').value = person ? person.platoon : defaultPlatoon;
+            document.getElementById('person-status').value = person ? person.status : 'active';
+            document.getElementById('person-excluded-dates').value = person ? (person.excludedDates || '') : '';
+
+            deleteBtn.style.display = person ? 'inline-block' : 'none';
+
+            // Чекбоксы допусков к нарядам
+            const allowedDuties = person
+                ? new Set(person.allowedDuties)
+                : new Set(appState.duties.filter(d => !d.name.toLowerCase().includes('дежурный')).map(d => d.id));
+
+            document.getElementById('person-duties-checkboxes').innerHTML = appState.duties.map(duty => `
+                <label class="flex items-center gap-2 text-xs text-slate-800 cursor-pointer p-1 rounded hover:bg-white">
+                    <input type="checkbox" name="person_duty" value="${duty.id}" ${allowedDuties.has(duty.id) ? 'checked' : ''} class="rounded text-blue-600 w-4 h-4">
+                    <span class="truncate">${escapeHtml(duty.name)}</span>
+                </label>
+            `).join('');
+
+            // Кнопки дней недели (Пн..Вс)
+            const allowedDays = person ? new Set(person.allowedWeekdays) : new Set([0, 1, 2, 3, 4, 5, 6]);
+            document.getElementById('person-weekdays-grid').innerHTML = WEEKDAY_ORDER.map(wd => `
+                <label class="cursor-pointer select-none">
+                    <input type="checkbox" name="person_weekday" value="${wd}" ${allowedDays.has(wd) ? 'checked' : ''} class="peer hidden">
+                    <div class="text-center py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-500 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">
+                        ${WEEKDAY_SHORT[wd]}
+                    </div>
+                </label>
+            `).join('');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePersonModal() {
+            const modal = document.getElementById('person-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setPersonDaysPreset(preset) {
+            const checkboxes = document.querySelectorAll('input[name="person_weekday"]');
+            checkboxes.forEach(cb => {
+                const val = parseInt(cb.value, 10);
+                if (preset === 'all') cb.checked = true;
+                if (preset === 'weekdays') cb.checked = (val >= 1 && val <= 5);
+            });
+        }
+
+        function savePersonForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('person-id').value;
+            const name = document.getElementById('person-name').value.trim();
+            const platoon = document.getElementById('person-platoon').value || 'unassigned';
+            const status = document.getElementById('person-status').value;
+            const excludedDates = document.getElementById('person-excluded-dates').value.trim();
+
+            const allowedDuties = Array.from(document.querySelectorAll('input[name="person_duty"]:checked')).map(cb => cb.value);
+            const allowedWeekdays = Array.from(document.querySelectorAll('input[name="person_weekday"]:checked')).map(cb => parseInt(cb.value, 10));
+
+            if (id) {
+                const idx = appState.personnel.findIndex(p => p.id === id);
+                if (idx !== -1) {
+                    appState.personnel[idx] = { ...appState.personnel[idx], name, platoon, status, allowedDuties, allowedWeekdays, excludedDates };
+                }
+                showToast('Данные бойца сохранены', 'success');
+            } else {
+                appState.personnel.push({
+                    id: 'p_' + Date.now(),
+                    name,
+                    platoon,
+                    status,
+                    allowedDuties,
+                    allowedWeekdays,
+                    excludedDates
+                });
+                showToast('Боец добавлен в список роты', 'success');
+            }
+
+            saveState();
+            renderPersonnelList();
+            renderStatsTable();
+            closePersonModal();
+        }
+
+        function deleteCurrentPerson() {
+            const id = document.getElementById('person-id').value;
+            if (!id) return;
+            openConfirmDialog('Удалить военнослужащего?', 'Боец будет удалён из базы личного состава.', () => {
+                appState.personnel = appState.personnel.filter(p => p.id !== id);
+                saveState();
+                renderPersonnelList();
+                renderScheduleTable();
+                renderStatsTable();
+                closePersonModal();
+                showToast('Боец удалён', 'info');
+            });
+        }
+
+        function openBulkModal() {
+            refreshPlatoonSelectors();
+            document.getElementById('bulk-textarea').value = '';
+            document.getElementById('bulk-replace-all').checked = false;
+            const modal = document.getElementById('bulk-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeBulkModal() {
+            const modal = document.getElementById('bulk-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function processBulkAdd() {
+            const raw = document.getElementById('bulk-textarea').value;
+            const platoon = document.getElementById('bulk-platoon').value || 'unassigned';
+            const replaceAll = document.getElementById('bulk-replace-all').checked;
+            const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+
+            if (lines.length === 0) {
+                showToast('Введите хотя бы одну фамилию', 'warning');
+                return;
+            }
+
+            const defaultBasicDuties = appState.duties
+                .filter(d => !d.name.toLowerCase().includes('дежурный'))
+                .map(d => d.id);
+
+            const newPeople = lines.map((name, i) => ({
+                id: 'p_' + Date.now() + '_' + i,
+                name,
+                platoon,
+                status: 'active',
+                allowedDuties: [...defaultBasicDuties],
+                allowedWeekdays: [0, 1, 2, 3, 4, 5, 6],
+                excludedDates: ''
+            }));
+
+            if (replaceAll) {
+                appState.personnel = newPeople;
+            } else {
+                appState.personnel.push(...newPeople);
+            }
+
+            saveState();
+            renderPersonnelList();
+            renderStatsTable();
+            closeBulkModal();
+            showToast(`Добавлено военнослужащих: ${newPeople.length}`, 'success');
+        }
+
+        function resetDemoPersonnel() {
+            openConfirmDialog(
+                'Загрузить демонстрационный состав (60 чел.)?',
+                'Текущий список личного состава будет заменён на 60 демонстрационных бойцов по 3 взводам.',
+                () => {
+                    appState.personnel = createDefaultPersonnel60();
+                    saveState();
+                    renderPersonnelList();
+                    renderScheduleTable();
+                    renderStatsTable();
+                    showToast('Загружено 60 бойцов (3 взвода)', 'success');
+                }
+            );
+        }
+
+        // =====================================================================
+        // 7. УПРАВЛЕНИЕ ВИДАМИ НАРЯДОВ
+        // =====================================================================
+        function renderDutiesList() {
+            const container = document.getElementById('duties-list-container');
+            if (appState.duties.length === 0) {
+                container.innerHTML = `<div class="col-span-full bg-white rounded-xl p-8 text-center text-slate-500 border border-slate-200">Список нарядов пуст. Нажмите «Добавить наряд».</div>`;
+                return;
+            }
+
+            container.innerHTML = appState.duties.map(duty => {
+                const admittedCount = appState.personnel.filter(p => p.allowedDuties.includes(duty.id)).length;
+                const shiftLabel = duty.shift === '24h'
+                    ? 'Суточный (24 часа)'
+                    : duty.shift === '12h_day'
+                        ? 'Полусуточный 12ч (День)'
+                        : 'Полусуточный 12ч (Ночь)';
+
+                const freqLabel = duty.frequency === 'daily'
+                    ? 'Ежедневно'
+                    : duty.frequency === 'weekdays'
+                        ? formatDutyFrequencyLabel(duty)
+                        : `Периодичный: через ${duty.interval} дн. (старт с ${duty.startDay}-го числа)`;
+
+                return `
+                    <div class="bg-white rounded-xl border ${duty.active ? 'border-slate-200' : 'border-slate-200 opacity-60'} p-4 shadow-xs flex flex-col justify-between gap-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h3 class="font-bold text-slate-900 text-base">${escapeHtml(duty.name)}</h3>
+                                    ${!duty.active ? '<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase">Отключен</span>' : ''}
+                                </div>
+                                <p class="text-xs text-slate-500 mt-1">${freqLabel}</p>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 font-bold text-xs border border-blue-200 shrink-0">
+                                ${duty.count} чел.
+                            </span>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
+                            <div class="space-x-2 text-slate-600">
+                                <span class="px-2 py-0.5 rounded bg-slate-100 font-medium">${shiftLabel}</span>
+                                <span>Допущено: <b>${admittedCount} чел.</b></span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="openDutyModal('${duty.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-medium transition">
+                                    Изменить
+                                </button>
+                                <button onclick="deleteDuty('${duty.id}')" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-medium transition">
+                                    Удалить
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openDutyModal(dutyId) {
+            const duty = dutyId ? appState.duties.find(d => d.id === dutyId) : null;
+            document.getElementById('duty-modal-title').textContent = duty ? 'Редактировать вид наряда' : 'Новый вид наряда';
+            document.getElementById('duty-id').value = duty ? duty.id : '';
+            document.getElementById('duty-name').value = duty ? duty.name : '';
+            document.getElementById('duty-count').value = duty ? duty.count : 1;
+            document.getElementById('duty-shift').value = duty ? duty.shift : '24h';
+            document.getElementById('duty-frequency').value = duty ? duty.frequency : 'daily';
+            document.getElementById('duty-interval').value = duty ? duty.interval : 3;
+            document.getElementById('duty-start-day').value = duty ? duty.startDay : 1;
+            document.getElementById('duty-active').checked = duty ? duty.active : true;
+
+            // Рендерим кнопки дней недели (Пн–Вс) для режима «По дням недели»
+            const selectedWeekdays = new Set(
+                duty && Array.isArray(duty.weekdays) && duty.weekdays.length > 0
+                    ? duty.weekdays
+                    : [1, 2, 3, 4, 5]
+            );
+            const wdGrid = document.getElementById('duty-weekdays-grid');
+            if (wdGrid) {
+                wdGrid.innerHTML = WEEKDAY_ORDER.map(wd => `
+                    <label class="cursor-pointer select-none">
+                        <input type="checkbox" name="duty_weekday" value="${wd}" ${selectedWeekdays.has(wd) ? 'checked' : ''} class="peer hidden">
+                        <div class="text-center py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-500 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">
+                            ${WEEKDAY_SHORT[wd]}
+                        </div>
+                    </label>
+                `).join('');
+            }
+
+            // Очищаем контейнер дополнительных должностей при каждом открытии модального окна
+            const subList = document.getElementById('duty-subpositions-list');
+            if (subList) subList.innerHTML = '';
+
+            toggleDutyFrequencyFields();
+            const modal = document.getElementById('duty-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDutyModal() {
+            const modal = document.getElementById('duty-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function toggleDutyFrequencyFields() {
+            const freq = document.getElementById('duty-frequency').value;
+            const isPeriodic = freq === 'periodic';
+            const isWeekdays = freq === 'weekdays';
+
+            const intervalBox = document.getElementById('duty-interval-box');
+            const startDayBox = document.getElementById('duty-start-day-box');
+            const weekdaysBox = document.getElementById('duty-weekdays-box');
+            const intervalInput = document.getElementById('duty-interval');
+            const startDayInput = document.getElementById('duty-start-day');
+
+            intervalBox.classList.toggle('hidden', !isPeriodic);
+            startDayBox.classList.toggle('hidden', !isPeriodic);
+            if (weekdaysBox) weekdaysBox.classList.toggle('hidden', !isWeekdays);
+
+            // Отключаем валидацию скрытых полей, чтобы браузер не блокировал submit формы
+            if (intervalInput) intervalInput.required = isPeriodic;
+            if (startDayInput) startDayInput.required = isPeriodic;
+        }
+
+        function setDutyWeekdaysPreset(preset) {
+            const checkboxes = document.querySelectorAll('input[name="duty_weekday"]');
+            checkboxes.forEach(cb => {
+                const val = parseInt(cb.value, 10);
+                if (preset === 'weekdays') cb.checked = (val >= 1 && val <= 5);
+                if (preset === 'weekends') cb.checked = (val === 0 || val === 6);
+            });
+        }
+
+        function addDutySubPositionRow() {
+            const subList = document.getElementById('duty-subpositions-list');
+            if (!subList) return;
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 subposition-row';
+            row.innerHTML = `
+                <input type="text" placeholder="Название должности (напр. Дневальный)" class="subpos-name flex-1 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs">
+                <input type="number" min="1" max="20" value="1" title="Количество человек" class="subpos-count w-16 bg-slate-50 border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-center">
+                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg text-xs" title="Убрать строку">✕</button>
+            `;
+            subList.appendChild(row);
+        }
+
+        function saveDutyForm(e) {
+            if (e) e.preventDefault();
+
+            const id = document.getElementById('duty-id').value.trim();
+            const name = document.getElementById('duty-name').value.trim();
+            if (!name) {
+                showToast('Укажите название наряда', 'warning');
+                return;
+            }
+
+            const count = Math.max(1, parseInt(document.getElementById('duty-count').value, 10) || 1);
+            const shift = document.getElementById('duty-shift').value || '24h';
+            const frequency = document.getElementById('duty-frequency').value || 'daily';
+            const interval = frequency === 'periodic'
+                ? Math.max(2, parseInt(document.getElementById('duty-interval').value, 10) || 2)
+                : 1;
+            const startDay = frequency === 'periodic'
+                ? Math.min(31, Math.max(1, parseInt(document.getElementById('duty-start-day').value, 10) || 1))
+                : 1;
+            const weekdays = frequency === 'weekdays'
+                ? Array.from(document.querySelectorAll('input[name="duty_weekday"]:checked')).map(cb => parseInt(cb.value, 10))
+                : [0, 1, 2, 3, 4, 5, 6];
+
+            if (frequency === 'weekdays' && weekdays.length === 0) {
+                showToast('Выберите хотя бы один день недели для проведения наряда', 'warning');
+                return;
+            }
+
+            const active = document.getElementById('duty-active').checked;
+
+            if (id) {
+                const idx = appState.duties.findIndex(d => d.id === id);
+                if (idx !== -1) {
+                    const prevCount = appState.duties[idx].count;
+                    appState.duties[idx] = {
+                        ...appState.duties[idx],
+                        name,
+                        count,
+                        shift,
+                        frequency,
+                        interval,
+                        startDay,
+                        weekdays,
+                        active
+                    };
+
+                    // Если количество человек в наряде уменьшилось, очищаем лишние слоты во всех графиках
+                    if (count < prevCount) {
+                        for (const schedMap of Object.values(appState.schedules)) {
+                            for (const cellKey of Object.keys(schedMap)) {
+                                const parts = cellKey.split('_');
+                                const slotNum = parseInt(parts[parts.length - 1], 10);
+                                const cellDutyId = parts.slice(1, -1).join('_');
+                                if (cellDutyId === id && slotNum >= count) {
+                                    delete schedMap[cellKey];
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                const newId = 'duty_' + Date.now();
+                appState.duties.push({ id: newId, name, count, shift, frequency, interval, startDay, weekdays, active });
+                if (!name.toLowerCase().includes('дежурный')) {
+                    appState.personnel.forEach(p => {
+                        if (!p.allowedDuties.includes(newId)) p.allowedDuties.push(newId);
+                    });
+                }
+            }
+
+            // Обрабатываем дополнительные должности, если пользователь их добавил в окне
+            const extraRows = document.querySelectorAll('#duty-subpositions-list .subposition-row');
+            let addedSubCount = 0;
+            extraRows.forEach((row, idx) => {
+                const subName = row.querySelector('.subpos-name').value.trim();
+                const subCount = Math.max(1, parseInt(row.querySelector('.subpos-count').value, 10) || 1);
+                if (subName) {
+                    const subId = 'duty_' + (Date.now() + idx + 1);
+                    appState.duties.push({
+                        id: subId,
+                        name: subName,
+                        count: subCount,
+                        shift,
+                        frequency,
+                        interval,
+                        startDay,
+                        weekdays,
+                        active
+                    });
+                    if (!subName.toLowerCase().includes('дежурный')) {
+                        appState.personnel.forEach(p => {
+                            if (!p.allowedDuties.includes(subId)) p.allowedDuties.push(subId);
+                        });
+                    }
+                    addedSubCount++;
+                }
+            });
+
+            saveState();
+            renderDutiesList();
+            renderScheduleTable();
+            renderStatsTable();
+            closeDutyModal();
+
+            if (id) {
+                showToast(addedSubCount > 0 ? `Наряд обновлён (+${addedSubCount} доп. должн.)` : 'Параметры наряда сохранены', 'success');
+            } else {
+                showToast('Новый наряд добавлен', 'success');
+            }
+        }
+
+        function deleteDuty(dutyId) {
+            openConfirmDialog('Удалить вид наряда?', 'Наряд будет удалён из конструктора и графика.', () => {
+                appState.duties = appState.duties.filter(d => d.id !== dutyId);
+                appState.personnel.forEach(p => {
+                    p.allowedDuties = p.allowedDuties.filter(id => id !== dutyId);
+                });
+                saveState();
+                renderDutiesList();
+                renderScheduleTable();
+                renderStatsTable();
+                showToast('Вид наряда удалён', 'info');
+            });
+        }
+
+        // =====================================================================
+        // 8. СТАТИСТИКА НАГРУЗКИ
+        // =====================================================================
+        function renderStatsTable() {
+            const titleEl = document.getElementById('stats-period-title');
+            const tbody = document.getElementById('stats-table-body');
+            const cardsEl = document.getElementById('stats-summary-cards');
+            if (!tbody) return;
+
+            if (titleEl) {
+                titleEl.textContent = `${MONTH_NAMES[appState.month]} ${appState.year}`;
+            }
+
+            // Гарантируем актуальность фильтра взводов перед чтением его значения
+            refreshPlatoonSelectors();
+
+            const searchInput = document.getElementById('stats-search');
+            const platoonSelect = document.getElementById('stats-platoon-filter');
+            const sortSelect = document.getElementById('stats-sort');
+
+            const search = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            const platoonFilter = platoonSelect && platoonSelect.value ? platoonSelect.value : 'all';
+            const sortBy = sortSelect ? sortSelect.value : 'total_desc';
+
+            // Подсчёт общей сводки заполненности графика за текущий месяц
+            const daysCount = getDaysInMonth(appState.year, appState.month);
+            const schedule = getCurrentScheduleMap();
+            const personMap = new Map(appState.personnel.map(p => [p.id, p]));
+            const activeDuties = appState.duties.filter(d => d.active);
+
+            let totalRequiredSlots = 0;
+            let totalFilledSlots = 0;
+
+            for (let day = 1; day <= daysCount; day++) {
+                for (const duty of activeDuties) {
+                    if (!isDutyActiveOnDay(duty, day)) continue;
+                    for (let slot = 0; slot < duty.count; slot++) {
+                        totalRequiredSlots++;
+                        const pId = schedule[`${day}_${duty.id}_${slot}`];
+                        if (pId && personMap.has(pId)) {
+                            totalFilledSlots++;
+                        }
+                    }
+                }
+            }
+            const totalVacantSlots = Math.max(0, totalRequiredSlots - totalFilledSlots);
+            const fillPercent = totalRequiredSlots > 0 ? Math.round((totalFilledSlots / totalRequiredSlots) * 100) : 0;
+
+            if (cardsEl) {
+                cardsEl.innerHTML = `
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                        <div class="text-[11px] text-slate-500 font-medium">Всего смен по графику</div>
+                        <div class="text-lg font-bold text-slate-900 mt-0.5">${totalRequiredSlots}</div>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                        <div class="text-[11px] text-emerald-700 font-medium">Закрыто бойцами</div>
+                        <div class="text-lg font-bold text-emerald-800 mt-0.5">${totalFilledSlots} <span class="text-xs font-normal">(${fillPercent}%)</span></div>
+                    </div>
+                    <div class="${totalVacantSlots > 0 ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'} border rounded-xl p-2.5">
+                        <div class="text-[11px] ${totalVacantSlots > 0 ? 'text-rose-700' : 'text-slate-500'} font-medium">Вакантных мест</div>
+                        <div class="text-lg font-bold ${totalVacantSlots > 0 ? 'text-rose-800' : 'text-slate-800'} mt-0.5">${totalVacantSlots}</div>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
+                        <div class="text-[11px] text-blue-700 font-medium">В строю / Всего в базе</div>
+                        <div class="text-lg font-bold text-blue-900 mt-0.5">${appState.personnel.filter(p => p.status === 'active').length} <span class="text-xs font-normal text-blue-700">/ ${appState.personnel.length}</span></div>
+                    </div>
+                `;
+            }
+
+            const statsMap = calculateMonthlyStats();
+            const dutyMap = new Map(appState.duties.map(d => [d.id, d.name]));
+
+            let rows = appState.personnel
+                .filter(p => {
+                    if (search && !p.name.toLowerCase().includes(search)) return false;
+                    if (platoonFilter !== 'all' && String(p.platoon) !== platoonFilter) return false;
+                    return true;
+                })
+                .map(p => ({
+                    person: p,
+                    st: statsMap[p.id] || { total: 0, weekdays: 0, weekends: 0, byDuty: {}, daysAssigned: [] }
+                }));
+
+            rows.sort((a, b) => {
+                if (sortBy === 'total_desc') return b.st.total - a.st.total || a.person.name.localeCompare(b.person.name, 'ru');
+                if (sortBy === 'total_asc') return a.st.total - b.st.total || a.person.name.localeCompare(b.person.name, 'ru');
+                if (sortBy === 'weekend_desc') return b.st.weekends - a.st.weekends || b.st.total - a.st.total;
+                return a.person.name.localeCompare(b.person.name, 'ru');
+            });
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-8 text-center text-slate-400 text-sm">
+                            По выбранным фильтрам военнослужащие не найдены.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(({ person, st }, idx) => {
+                const breakdown = Object.entries(st.byDuty)
+                    .map(([dId, cnt]) => {
+                        const dName = (dutyMap.get(dId) || 'Наряд').split('—')[0].trim();
+                        return `<span class="inline-block px-2 py-0.5 mr-1 mb-0.5 rounded bg-slate-100 text-slate-700 text-xs">${escapeHtml(dName)}: <b>${cnt}</b></span>`;
+                    }).join('') || '<span class="text-slate-400 text-xs">Не заступал</span>';
+
+                const lastDay = st.daysAssigned.length
+                    ? `${st.daysAssigned[st.daysAssigned.length - 1]}-е число`
+                    : '—';
+
+                const statusTag = person.status !== 'active'
+                    ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-semibold">не в строю</span>`
+                    : '';
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-3 text-slate-400 text-xs">${idx + 1}</td>
+                        <td class="py-2.5 px-3 font-semibold text-slate-900">${escapeHtml(person.name)}${statusTag}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-600 text-xs">${escapeHtml(getPlatoonName(person.platoon))}</td>
+                        <td class="py-2.5 px-3 text-center font-bold text-base ${st.total > 0 ? 'text-blue-700 bg-blue-50/50' : 'text-slate-400'}">${st.total}</td>
+                        <td class="py-2.5 px-2 text-center text-slate-700">${st.weekdays}</td>
+                        <td class="py-2.5 px-2 text-center font-semibold ${st.weekends > 0 ? 'text-amber-700' : 'text-slate-400'}">${st.weekends}</td>
+                        <td class="py-2.5 px-3">${breakdown}</td>
+                        <td class="py-2.5 px-3 text-right text-xs text-slate-500">${lastDay}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =====================================================================
+        // 9. ЭКСПОРТ В CSV (EXCEL) И РЕЗЕРВНОЕ КОПИРОВАНИЕ JSON
+        // =====================================================================
+        function exportScheduleCSV() {
+            const daysCount = getDaysInMonth(appState.year, appState.month);
+            const schedule = getCurrentScheduleMap();
+            const personMap = new Map(appState.personnel.map(p => [p.id, p]));
+            const activeDuties = appState.duties.filter(d => d.active);
+
+            const sep = ';'; // Точка с запятой для корректного открытия в русском Excel
+            const lines = [];
+
+            // Шапка
+            const header = ['Наряд / Должность', 'Смена'];
+            for (let d = 1; d <= daysCount; d++) {
+                const wd = WEEKDAY_SHORT[getWeekday(appState.year, appState.month, d)];
+                header.push(`${d} (${wd})`);
+            }
+            lines.push(header.join(sep));
+
+            for (const duty of activeDuties) {
+                for (let slot = 0; slot < duty.count; slot++) {
+                    const row = [
+                        `"${duty.name}${duty.count > 1 ? ` #${slot + 1}` : ''}"`,
+                        duty.shift === '24h' ? '24ч' : duty.shift === '12h_day' ? '12ч День' : '12ч Ночь'
+                    ];
+                    for (let d = 1; d <= daysCount; d++) {
+                        if (!isDutyActiveOnDay(duty, d)) {
+                            row.push('-');
+                        } else {
+                            const pId = schedule[`${d}_${duty.id}_${slot}`];
+                            const p = pId ? personMap.get(pId) : null;
+                            row.push(p ? `"${p.name}"` : '"НЕ НАЗНАЧЕН"');
+                        }
+                    }
+                    lines.push(row.join(sep));
+                }
+            }
+
+            // Добавляем BOM (\uFEFF) для корректной кириллицы в Excel на Windows/iOS/Android
+            const csvContent = '\uFEFF' + lines.join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Grafik_Naryadov_${MONTH_NAMES[appState.month]}_${appState.year}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Файл CSV для Excel скачан', 'success');
+        }
+
+        function exportBackupJSON() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            a.download = `ASU_Naryady_Baza_${dateStamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Резервная копия базы сохранена в JSON', 'success');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!imported.personnel || !imported.duties) {
+                        throw new Error('Неверный формат файла');
+                    }
+                    appState = { ...appState, ...imported };
+                    saveState();
+                    syncControlsWithState();
+                    renderAll();
+                    showToast('База успешно восстановлена из файла!', 'success');
+                } catch (err) {
+                    showToast('Ошибка чтения JSON файла базы', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // =====================================================================
+        // 10. НАВИГАЦИЯ, УВЕДОМЛЕНИЯ И КАСТОМНЫЕ ДИАЛОГИ
+        // =====================================================================
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`tab-${tabName}`);
+            if (target) target.classList.remove('hidden');
+
+            // Подсветка кнопок навигации (Десктоп + Мобильная)
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabName;
+                btn.className = active
+                    ? 'nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white shadow-xs transition flex items-center gap-2'
+                    : 'nav-btn px-4 py-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-700/60 transition flex items-center gap-2';
+            });
+
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tabName;
+                btn.className = active
+                    ? 'mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-blue-400 transition'
+                    : 'mobile-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 transition';
+            });
+
+            if (tabName === 'stats') renderStatsTable();
+            if (tabName === 'personnel') renderPersonnelList();
+            if (tabName === 'duties') renderDutiesList();
+            if (tabName === 'schedule') renderScheduleTable();
+        }
+
+        function onPeriodChange() {
+            appState.month = parseInt(document.getElementById('schedule-month').value, 10);
+            appState.year = parseInt(document.getElementById('schedule-year').value, 10);
+            saveState();
+            updateGenerateButtonLabel();
+            renderScheduleTable();
+            renderStatsTable();
+        }
+
+        function saveRestDays() {
+            appState.minRestDays = parseInt(document.getElementById('rest-days-select').value, 10);
+            saveState();
+            showToast(`Интервал отдыха: минимум ${appState.minRestDays - 1} сут.`, 'info');
+        }
+
+        function syncControlsWithState() {
+            document.getElementById('schedule-month').value = appState.month;
+            document.getElementById('schedule-year').value = appState.year;
+            document.getElementById('rest-days-select').value = appState.minRestDays;
+            updateGenerateButtonLabel();
+            updatePersonnelBadge();
+            refreshPlatoonSelectors();
+        }
+
+        function renderAll() {
+            renderScheduleTable();
+            renderPersonnelList();
+            renderDutiesList();
+            renderStatsTable();
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-900 text-white border-emerald-700',
+                warning: 'bg-amber-900 text-amber-50 border-amber-700',
+                error: 'bg-rose-900 text-white border-rose-700',
+                info: 'bg-slate-900 text-white border-slate-700'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(-6px)';
+                setTimeout(() => el.remove(), 300);
+            }, 3400);
+        }
+
+        function openConfirmDialog(title, text, onConfirm) {
+            document.getElementById('confirm-dialog-title').textContent = title;
+            document.getElementById('confirm-dialog-text').textContent = text;
+            const yesBtn = document.getElementById('confirm-dialog-yes');
+            yesBtn.onclick = () => {
+                closeConfirmDialog();
+                onConfirm();
+            };
+            const dlg = document.getElementById('confirm-dialog');
+            dlg.classList.remove('hidden');
+            dlg.classList.add('flex');
+        }
+
+        function closeConfirmDialog() {
+            const dlg = document.getElementById('confirm-dialog');
+            dlg.classList.add('hidden');
+            dlg.classList.remove('flex');
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Запуск при загрузке страницы
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            syncControlsWithState();
+            switchTab('schedule');
+            renderAll();
+        });
+    </script>
+</body>
+</html>
+```
